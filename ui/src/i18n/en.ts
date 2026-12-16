@@ -252,7 +252,10 @@ export const en = {
   "errors.connectionMissing":
     "The original connection is unavailable. Choose a destination explicitly.",
   "errors.connectionChanged": "The connection changed. Review the save request again.",
-  "errors.helperMissing": "The calendar helper is missing. Reinstall the Calendar app.",
+  "errors.helperMissing":
+    "To connect Apple Calendar, install Xcode Command Line Tools on the Mac running Crew. Run /bin/bash native/build.sh in the installed app folder, then refresh.",
+  "errors.helperOutdated":
+    "Rebuild the Apple Calendar helper with /bin/bash native/build.sh in the installed app folder, then refresh.",
   "errors.helperTimeout":
     "The calendar helper did not respond in time. Check the save status.",
   "errors.helperUnavailable":

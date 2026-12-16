@@ -1,9 +1,9 @@
-import { connectionName } from "../i18n/delivery.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   confirmationAction,
   confirmationPending,
+  connectionName,
   connectionNotice,
 } from "../i18n/delivery.ts";
 import { en } from "../i18n/en.ts";
@@ -42,6 +42,14 @@ test("locale keys, substitutions and plural forms remain aligned", () => {
 });
 
 test("provider labels and weekdays follow the document language", () => {
+  assert.match(connectionNotice("unavailable", "helper_missing"), /Command Line Tools/);
+  assert.match(connectionNotice("unavailable", "helper_outdated"), /native\/build.sh/);
+  for (const code of ["helper_missing", "helper_outdated"]) {
+    assert.equal(
+      connectionNotice("unavailable", code),
+      renderNotice(errorNotice({ code })),
+    );
+  }
   const oldConfirmation = {
     mode: "provider" as const,
     actionLabel: "Mac에서 최종 확인",

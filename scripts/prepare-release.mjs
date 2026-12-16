@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { verifySourcePackage } from "./package.mjs";
+
 // Run after package.mjs. Keep the source checkout and its index unchanged.
 export async function prepareRelease(root) {
   const git = (args, options = {}) =>
@@ -27,6 +29,7 @@ export async function prepareRelease(root) {
   if ((await readFile(path.join(packaged, "app.json"), "utf8")) !== manifest)
     throw new Error("Package manifest differs from the source. Rebuild the package.");
 
+  await verifySourcePackage(packaged);
   const source = git(["rev-parse", "HEAD"]);
   const gitDir = git(["rev-parse", "--absolute-git-dir"]);
   const temporary = await mkdtemp(path.join(tmpdir(), "crew-release-index-"));

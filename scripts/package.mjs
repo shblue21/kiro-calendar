@@ -7,11 +7,22 @@ import {
   readdir,
   rename,
   rm,
+  writeFile,
 } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
+const nativeFiles = ["CrewCalendarBridge.swift", "Info.plist", "build.sh"];
+
+// Each Mach-O header is listed in both byte orders.
+const machOMagicNumbers = new Set([
+  // 32-bit and 64-bit
+  0xfeedface, 0xcefaedfe, 0xfeedfacf, 0xcffaedfe,
+  // Universal with 32-bit and 64-bit offsets
+  0xcafebabe, 0xbebafeca, 0xcafebabf, 0xbfbafeca,
+]);
+
 const runtimeExtensions = new Set([
   ".mjs",
   ".js",
@@ -71,12 +82,57 @@ async function requireAsset(staging, relativePath) {
   }
 }
 
+async function packageNative(root, staging, manifest) {
+  if (
+    !/^\d+\.\d+\.\d+$/.test(manifest.version) ||
+    manifest.setup?.onInstall !== "/bin/bash native/build.sh"
+  )
+    throw new Error("Invalid native install configuration");
+  const source = path.join(root, "native");
+  if (!(await lstat(source)).isDirectory()) throw new Error("Invalid native directory");
+  const dest = path.join(staging, "native");
+  await mkdir(dest);
+  for (const name of nativeFiles) {
+    const file = path.join(source, name === "Info.plist" ? "Info.plist.in" : name);
+    if (!(await lstat(file)).isFile()) throw new Error(`Invalid native input: ${name}`);
+    if (name === "Info.plist") {
+      const template = await readFile(file, "utf8");
+      await writeFile(
+        path.join(dest, name),
+        template.replace("@VERSION@", manifest.version),
+      );
+    } else await copyFile(file, path.join(dest, name));
+  }
+}
+
+// Check again immediately before tagging, even if a local build ran after packaging.
+export async function verifySourcePackage(directory) {
+  const nativeDir = path.join(directory, "native");
+  const files = await readdir(nativeDir);
+  if (
+    files.length !== nativeFiles.length ||
+    files.some((file) => !nativeFiles.includes(file))
+  )
+    throw new Error("Expected only the three native build inputs");
+
+  async function inspect(dir) {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory() && dir !== nativeDir && !entry.name.endsWith(".app")) {
+        await inspect(file);
+        continue;
+      }
+      if (!entry.isFile()) throw new Error(`Unexpected package entry: ${file}`);
+      const data = await readFile(file);
+      if (data.length >= 4 && machOMagicNumbers.has(data.readUInt32BE()))
+        throw new Error(`Native executable in package: ${file}`);
+    }
+  }
+  await inspect(directory);
+}
+
 // Runtime allowlist; never copy the project root or consult .gitignore as a package filter.
-export async function packageApp(
-  sourceRoot,
-  buildRoot,
-  { platform = process.platform } = {},
-) {
+export async function packageApp(sourceRoot, buildRoot) {
   const manifestPath = path.join(sourceRoot, "app.json");
   if ((await lstat(manifestPath)).isSymbolicLink())
     throw new Error("Manifest must not be a symlink");
@@ -101,22 +157,8 @@ export async function packageApp(
         path.join(sourceRoot, "backend"),
         path.join(staging, "backend"),
       );
-    if (platform === "darwin" && manifest.platform?.os?.includes("macos")) {
-      const bundle = "Crew Calendar Bridge.app";
-      for (const file of [
-        "Contents/Info.plist",
-        "Contents/MacOS/CrewCalendarBridge",
-        "Contents/_CodeSignature/CodeResources",
-      ]) {
-        const source = path.join(sourceRoot, ".build/native", bundle, file);
-        const stat = await lstat(source);
-        if (!stat.isFile() || stat.isSymbolicLink())
-          throw new Error(`Invalid native runtime: ${source}`);
-        const destination = path.join(staging, "native", bundle, file);
-        await mkdir(path.dirname(destination), { recursive: true });
-        await copyFile(source, destination);
-      }
-    }
+    await packageNative(sourceRoot, staging, manifest);
+    await verifySourcePackage(staging);
     await requireAsset(staging, manifest.ui?.entry);
     for (const page of manifest.ui?.pages ?? []) {
       for (const field of ["entryPoint", "iconUrl", "iconInactiveUrl"]) {

@@ -2,16 +2,16 @@ import { NativeCheckbox } from "../platform/kiro/NativeControls";
 import { InlineError } from "../layout/InlineError";
 import { Section } from "../layout/WorkspacePage";
 import { calendarColor } from "./location";
-import { connectionName } from "../i18n/delivery.ts";
 import { useAppApi, useAppInfo } from "@kirocrew/app-sdk";
 import { Btn } from "@kirocrew/app-sdk/ui";
 import { useState } from "react";
-import { connectionNotice } from "../i18n/delivery";
+import { connectionName, connectionNotice } from "../i18n/delivery.ts";
 import { t } from "../i18n/index.ts";
 import type { Notice } from "../i18n/notice.ts";
 import { renderNotice } from "../i18n/notice.ts";
 import { errorNotice } from "./api";
 import type { Connection } from "./types";
+
 export function CalendarConnections({
   connections,
   error,
@@ -77,7 +77,7 @@ function ConnectionCard({
     <section className="cc-connection-group" aria-label={connectionName(c.displayName)}>
       <h4>{connectionName(c.displayName)}</h4>
       {c.state !== "ready" && (
-        <p className="cc-page-section-note">{connectionNotice(c.state)}</p>
+        <p className="cc-page-section-note">{connectionNotice(c.state, c.code)}</p>
       )}
       {error && <InlineError>{renderNotice(error)}</InlineError>}
       {["needs_authorization", "denied"].includes(c.state) && (

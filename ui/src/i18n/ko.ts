@@ -251,7 +251,9 @@ export const ko = {
     "원래 연결에 접근할 수 없습니다. 저장 위치를 직접 선택하세요.",
   "errors.connectionChanged": "연결이 변경되었습니다. 저장 요청을 다시 검토하세요.",
   "errors.helperMissing":
-    "캘린더 연결 프로그램이 없습니다. Calendar 앱을 다시 설치하세요.",
+    "Apple Calendar를 연결하려면 Crew가 실행되는 Mac에 Xcode 명령줄 도구를 설치한 뒤 설치된 앱 폴더에서 /bin/bash native/build.sh를 실행하고 새로고침하세요.",
+  "errors.helperOutdated":
+    "설치된 앱 폴더에서 /bin/bash native/build.sh를 실행해 Apple Calendar 연결 프로그램을 다시 빌드하고 새로고침하세요.",
   "errors.helperTimeout":
     "캘린더 연결 응답 시간이 초과됐습니다. 저장 상태를 확인하세요.",
   "errors.helperUnavailable":

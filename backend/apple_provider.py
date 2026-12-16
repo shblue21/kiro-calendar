@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 import json
+import os
 import platform
 import subprocess
 import uuid
@@ -30,6 +31,14 @@ class AppleCalendarProvider:
             "restricted": "denied",
             "unsupported": "unsupported",
         }.get(authorization, "unavailable")
+        message = ""
+        if state == "unsupported":
+            message = "Apple Calendar 연결은 macOS 14 이상에서 제공됩니다."
+        elif state != "ready":
+            message = (
+                "기존 일정 조회에는 macOS의 캘린더 전체 접근이 필요합니다. "
+                "거부한 경우 시스템 설정에서 Crew Calendar 연결을 허용하세요."
+            )
         return {
             "state": state,
             "capabilities": {
@@ -37,13 +46,7 @@ class AppleCalendarProvider:
                 "create": state == "ready",
                 "reconcile": state == "ready",
             },
-            "message": (
-                "Apple Calendar 연결은 macOS에서 제공됩니다."
-                if state == "unsupported"
-                else "기존 일정 조회에는 macOS의 캘린더 전체 접근이 필요합니다. 거부한 경우 시스템 설정에서 Crew Calendar 연결을 허용하세요."
-                if state != "ready"
-                else ""
-            ),
+            "message": message,
             "confirmation": {"mode": "provider"},
         }
 
@@ -77,18 +80,42 @@ class AppleCalendarProvider:
             )
         return value
 
+    def _require_build(self) -> None:
+        contents = self.bundle / "Contents"
+        executable = contents / "MacOS/CrewCalendarBridge"
+        if not executable.is_file():
+            raise CalendarError(
+                "helper_missing", "Apple Calendar 연결 프로그램을 빌드해야 합니다."
+            )
+        # Packaging stamps the app version into the plist copied by build.sh.
+        packaged_plist = self.bundle.parent / "Info.plist"
+        installed_plist = contents / "Info.plist"
+        try:
+            if (
+                not self.bundle.is_symlink()
+                and not executable.is_symlink()
+                and os.access(executable, os.X_OK)
+                and installed_plist.read_bytes() == packaged_plist.read_bytes()
+            ):
+                return
+        except OSError:
+            pass
+        raise CalendarError(
+            "helper_outdated", "Apple Calendar 연결 프로그램을 다시 빌드하세요."
+        )
+
     def _request(self, action: str, payload: dict | None = None) -> dict:
-        if platform.system() != "Darwin":
+        if (
+            platform.system() != "Darwin"
+            or int(platform.mac_ver()[0].split(".")[0] or 0) < 14
+        ):
             if action == "status":
                 return {"authorization": "unsupported", "platform": platform.system()}
             raise CalendarError(
                 "unsupported_platform",
-                "Apple Calendar 연결은 Crew가 실행되는 Mac에서 사용할 수 있습니다.",
+                "Apple Calendar 연결은 Crew가 실행되는 Mac에서 macOS 14 이상일 때 사용할 수 있습니다.",
             )
-        if not (self.bundle / "Contents/MacOS/CrewCalendarBridge").is_file():
-            raise CalendarError(
-                "helper_missing", "Apple Calendar 연결 프로그램을 빌드·설치해야 합니다."
-            )
+        self._require_build()
         if action not in {
             "status",
             "authorize",

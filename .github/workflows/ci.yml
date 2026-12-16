@@ -69,30 +69,21 @@ jobs:
         if: runner.os == 'macOS'
         run: npm run format:check
 
-      - name: Build native helper
-        if: runner.os == 'macOS'
-        run: npm run build:native
-
-      - name: Package
-        run: node scripts/package.mjs
-
-      - name: Verify Universal package
-        if: runner.os == 'macOS'
+      - name: Package and test the install hook on a temporary copy
         run: |
-          xcrun lipo ".build/crew-calendar/native/Crew Calendar Bridge.app/Contents/MacOS/CrewCalendarBridge" -verify_arch arm64 x86_64
-          codesign --verify --strict --all-architectures ".build/crew-calendar/native/Crew Calendar Bridge.app"
+          node scripts/package.mjs
+          node scripts/check-install.mjs
 
-      # Tar preserves the helper's executable permissions when the artifact is downloaded.
-      - name: Archive macOS package
+      - name: Archive source-only runtime package
         if: matrix.os == 'macos-15'
-        run: tar -C .build -czf .build/crew-calendar-macos.tar.gz crew-calendar
+        run: tar -C .build -czf .build/crew-calendar.tar.gz crew-calendar
 
-      - name: Upload macOS package
+      - name: Upload source-only runtime package
         if: matrix.os == 'macos-15'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: crew-calendar-macos-universal
-          path: .build/crew-calendar-macos.tar.gz
+          name: crew-calendar-runtime
+          path: .build/crew-calendar.tar.gz
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7

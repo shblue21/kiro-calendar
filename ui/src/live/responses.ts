@@ -145,6 +145,7 @@ function connection(value: unknown) {
   return (
     object(value) &&
     strings(value, "id", "provider") &&
+    optionalText(value.code) &&
     connectionName(value.displayName) &&
     oneOf(value.state, [
       "ready",

@@ -27,17 +27,13 @@ npm run format:check
 
 Tests cover date boundaries, DST, overlap layout, localization, packaging, event lifecycle rules, concurrent requests, uncertain saves and API access. Use the installed app to check chat registration and native EventKit writes. For UI changes, check narrow containers, scrolling, keyboard focus and host themes.
 
-GitHub Actions runs tests, Python lint, UI builds and packaging on Ubuntu, Apple Silicon macOS and Intel macOS. Both macOS jobs check formatting and build the Universal helper with Xcode 26.3, then verify both architectures and signatures in the package. The Apple Silicon job uploads the shared Universal package, preserving executable permissions and using a local ad-hoc signature. It is a verification artifact, not a signed public release.
+GitHub Actions tests on Ubuntu and on Apple Silicon and Intel macOS. After `npm run package`, run `node scripts/check-install.mjs` to exercise the hook on a disposable copy. The macOS jobs use Xcode 26.3 to check the local build, signature and repeat install. The Linux job checks that the hook leaves the package unchanged.
 
 ## Release
 
-Set the release version in `app.json`, push the source changes to `main`, and wait for CI to pass. In GitHub Actions, run **Release** from `main`.
+Set the version in `app.json`, push the source changes to `main`, and wait for CI to pass. Run **Release** from that commit on `main`. The workflow builds the UI, stages the runtime files and [native build inputs](MACOS_HELPER.md), and checks the package before tagging. It publishes an annotated tag pointing to a deployment commit whose parent is the source commit. Existing tags are never replaced.
 
-The workflow requires successful CI for that exact source commit. It builds the UI and Universal macOS helper, packages the runtime files and licenses, and creates `release-v<version>` and an annotated `v<version>` tag. Both point to the deployment commit. That commit contains only the package contents and records the source commit as its parent, so a catalog install needs no npm build.
-
-The branch and tag are pushed together. Existing release refs are never replaced; bump the version for the next release. The source branch and its checkout remain unchanged. Use the deployment tag or commit SHA in the marketplace catalog entry.
-
-This workflow publishes Git refs. GitHub Release downloads and marketplace registration are separate steps. The helper retains its local ad-hoc signature; the workflow does not add Developer ID signing or notarization.
+Run `npm run package` again before preparing a release if you built a helper in the staging directory. Both packaging and release preparation reject native executables. The deployment tag contains the compiled UI and no prebuilt macOS helper. GitHub Release downloads and catalog registration are separate steps.
 
 ## Code structure
 

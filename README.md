@@ -39,11 +39,11 @@ Recorded with a demo conversation and test event. The replies and event save are
 - Enable scheduling suggestions for selected conversations. Suggested events are saved only after you agree.
 - On macOS, view Apple Calendar events and confirm new saves in a native window.
 
-This is a preview release. Installed-app testing has covered Apple Silicon macOS. Windows and Linux are declared targets but have not been verified on devices.
+This preview supports macOS and Linux. The optional [Apple Calendar connection](MACOS_HELPER.md) requires macOS 14 or later and Swift build tools.
 
 ## Install from source
 
-You need Kiro Crew and Node.js 22.18 or later. Building the Apple Calendar helper also requires macOS 14 or later and the Swift compiler.
+You need Kiro Crew and Node.js 22.18 or later.
 
 From the repository root:
 
@@ -51,6 +51,8 @@ From the repository root:
 npm ci --ignore-scripts
 npm --prefix ui ci --ignore-scripts
 npm run package
+# Optional on macOS. Local folder installs do not run setup.onInstall.
+npm run build:native
 kirocrew app install "$PWD/.build/crew-calendar"
 ```
 
@@ -60,9 +62,7 @@ In Crew, open **Settings > Security > Trusted apps** and allow `crew-calendar` t
 kirocrew app enable crew-calendar
 ```
 
-Open **Calendar** in the sidebar. Install the runtime package at `.build/crew-calendar`; the installer does not filter the repository using `.gitignore`.
-
-The macOS helper supports Apple Silicon and Intel. It uses an ad-hoc signature; Developer ID signing and notarization are not configured. See [installation and updates](USER_GUIDE.md#installation-and-updates) for update instructions and permission details.
+Open **Calendar** in the sidebar. See [installation and updates](USER_GUIDE.md#installation-and-updates) for details.
 
 ## Use Calendar
 

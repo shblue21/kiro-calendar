@@ -18,6 +18,7 @@ async function fixture(t) {
   t.after(() => rm(root, { recursive: true, force: true }));
   for (const dir of [
     "docs",
+    "native",
     "research",
     "ui/src",
     "ui/dist",
@@ -26,6 +27,11 @@ async function fixture(t) {
     "tests",
   ])
     await mkdir(path.join(root, dir), { recursive: true });
+  for (const name of ["build.sh", "Info.plist.in", "CrewCalendarBridge.swift"])
+    await writeFile(
+      path.join(root, "native", name),
+      name === "Info.plist.in" ? "@VERSION@" : name,
+    );
   await writeFile(path.join(root, "LICENSE"), "Test license\n");
   await writeFile(
     path.join(root, "THIRD_PARTY_NOTICES.txt"),
@@ -35,6 +41,8 @@ async function fixture(t) {
     path.join(root, "app.json"),
     JSON.stringify({
       name: "crew-calendar",
+      version: "1.2.3",
+      setup: { onInstall: "/bin/bash native/build.sh" },
       backend: { hooks: { routes: "backend.routes:register_routes" } },
       ui: { entry: "dist/index.mjs", pages: [{ iconUrl: "assets/icon.svg" }] },
     }),
@@ -60,7 +68,7 @@ async function fixture(t) {
   return root;
 }
 
-test("package includes runtime only, ignoring documents and source", async (t) => {
+test("package includes only runtime files and native build inputs", async (t) => {
   const root = await fixture(t);
   const output = await packageApp(root, path.join(root, ".build"));
   assert.equal(await readFile(path.join(output, "LICENSE"), "utf8"), "Test license\n");
@@ -74,6 +82,10 @@ test("package includes runtime only, ignoring documents and source", async (t) =
     "app.json",
     "backend",
     "backend/routes.py",
+    "native",
+    "native/CrewCalendarBridge.swift",
+    "native/Info.plist",
+    "native/build.sh",
     "ui",
     "ui/assets",
     "ui/assets/icon.svg",
@@ -96,37 +108,33 @@ test("packaging rejects a runtime symlink without replacing the existing output"
   );
 });
 
-test("platform packages preserve the Mac bridge and omit it elsewhere", async (t) => {
+test("package renders the release version and excludes locally built helpers", async (t) => {
   const root = await fixture(t);
-  const manifest = JSON.parse(await readFile(path.join(root, "app.json"), "utf8"));
-  manifest.platform = { os: ["macos", "windows", "linux"] };
-  await writeFile(path.join(root, "app.json"), JSON.stringify(manifest));
+  await mkdir(path.join(root, "native", "Crew Calendar Bridge.app"));
+  const output = await packageApp(root, path.join(root, ".build"));
+  assert.deepEqual((await readdir(path.join(output, "native"))).sort(), [
+    "CrewCalendarBridge.swift",
+    "Info.plist",
+    "build.sh",
+  ]);
+  assert.equal(await readFile(path.join(output, "native/Info.plist"), "utf8"), "1.2.3");
+  await rm(path.join(root, "native/build.sh"));
+  await assert.rejects(packageApp(root, path.join(root, ".build")), /build.sh/);
+  await symlink(path.join(root, "LICENSE"), path.join(root, "native/build.sh"));
   await assert.rejects(
-    packageApp(root, path.join(root, ".build"), { platform: "darwin" }),
+    packageApp(root, path.join(root, ".build")),
+    /Invalid native input/,
   );
-  const bundle = "Crew Calendar Bridge.app";
-  const files = [
-    "Contents/Info.plist",
-    "Contents/MacOS/CrewCalendarBridge",
-    "Contents/_CodeSignature/CodeResources",
-  ];
-  for (const file of files) {
-    const source = path.join(root, ".build/native", bundle, file);
-    await mkdir(path.dirname(source), { recursive: true });
-    await writeFile(source, file);
-  }
-  const output = await packageApp(root, path.join(root, ".build"), {
-    platform: "darwin",
-  });
-  for (const file of files)
-    assert.equal(
-      await readFile(path.join(output, "native", bundle, file), "utf8"),
-      file,
-    );
-  for (const platform of ["win32", "linux"]) {
-    const crossPlatform = await packageApp(root, path.join(root, ".build"), {
-      platform,
-    });
-    assert.ok(!(await readdir(crossPlatform)).includes("native"));
-  }
+});
+
+test("rejects Mach-O files even under a runtime extension", async (t) => {
+  const root = await fixture(t);
+  await writeFile(
+    path.join(root, "ui/assets/invalid.png"),
+    Buffer.from("cffaedfe", "hex"),
+  );
+  await assert.rejects(
+    packageApp(root, path.join(root, ".build")),
+    /Native executable/,
+  );
 });

@@ -16,7 +16,12 @@ export const confirmationPending = (confirmation?: Confirmation): string =>
       ? "delivery.providerPending"
       : "common.checkingTheSaveResult",
   );
-export function connectionNotice(state: Connection["state"]): string {
+export function helperErrorKey(code: unknown) {
+  if (code === "helper_missing") return "errors.helperMissing";
+  if (code === "helper_outdated") return "errors.helperOutdated";
+}
+
+export function connectionNotice(state: Connection["state"], code?: string): string {
   switch (state) {
     case "ready":
       return "";
@@ -27,7 +32,7 @@ export function connectionNotice(state: Connection["state"]): string {
     case "unsupported":
       return t("connections.unsupported");
     case "unavailable":
-      return t("connections.unavailable");
+      return t(helperErrorKey(code) ?? "connections.unavailable");
   }
 }
 

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { prepareRelease } from "./prepare-release.mjs";
@@ -27,24 +27,23 @@ async function fixture(t) {
   git(["commit", "-m", "Source"]);
   const source = git(["rev-parse", "HEAD"]);
   const packaged = path.join(root, ".build/crew-calendar");
-  const executable =
-    "native/Crew Calendar Bridge.app/Contents/MacOS/CrewCalendarBridge";
   for (const [file, contents] of Object.entries({
     "app.json": manifest,
     LICENSE: "Project license\n",
     "THIRD_PARTY_NOTICES.txt": "Dependency notices\n",
     "ui/dist/index.mjs": "export default {};\n",
-    [executable]: "native test fixture\n",
+    "native/Info.plist": "1.2.3",
+    "native/CrewCalendarBridge.swift": "import EventKit",
+    "native/build.sh": "exit 0",
   })) {
     await mkdir(path.dirname(path.join(packaged, file)), { recursive: true });
     await writeFile(path.join(packaged, file), contents);
   }
-  await chmod(path.join(packaged, executable), 0o755);
-  return { root, packaged, source, git, executable };
+  return { root, packaged, source, git };
 }
 
 test("release tag points to the runtime commit and leaves main untouched", async (t) => {
-  const { root, packaged, source, git, executable } = await fixture(t);
+  const { root, packaged, source, git } = await fixture(t);
   const indexBefore = await readFile(path.join(root, ".git/index"));
   const release = await prepareRelease(root);
   assert.equal(release.source, source);
@@ -61,10 +60,11 @@ test("release tag points to the runtime commit and leaves main untouched", async
     "LICENSE",
     "THIRD_PARTY_NOTICES.txt",
     "app.json",
-    executable,
+    "native/CrewCalendarBridge.swift",
+    "native/Info.plist",
+    "native/build.sh",
     "ui/dist/index.mjs",
   ]);
-  assert.match(git(["ls-tree", release.commit, "--", executable]), /^100755 blob /);
   assert.equal(
     git(["show", `${release.tag}:THIRD_PARTY_NOTICES.txt`]),
     (await readFile(path.join(packaged, "THIRD_PARTY_NOTICES.txt"), "utf8")).trim(),
@@ -94,5 +94,13 @@ test("release refuses dirty source and a package from a different manifest", asy
   await rm(path.join(root, "uncommitted.txt"));
   await writeFile(path.join(packaged, "app.json"), '{"version":"0.0.1"}');
   await assert.rejects(prepareRelease(root), /Package manifest differs/);
+  assert.equal(git(["show-ref"]), refs);
+});
+
+test("release refuses a package after a local helper build", async (t) => {
+  const { root, packaged, git } = await fixture(t);
+  const refs = git(["show-ref"]);
+  await mkdir(path.join(packaged, "native/Crew Calendar Bridge.app"));
+  await assert.rejects(prepareRelease(root), /native build inputs/);
   assert.equal(git(["show-ref"]), refs);
 });

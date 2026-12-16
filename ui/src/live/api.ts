@@ -1,3 +1,4 @@
+import { helperErrorKey } from "../i18n/delivery.ts";
 import type { MessageKey } from "../i18n/index.ts";
 import type { Notice } from "../i18n/notice.ts";
 import { notice, NoticeError } from "../i18n/notice.ts";
@@ -21,7 +22,6 @@ const errorKeys = {
   connection_changed: "errors.connectionChanged",
   outcome_unknown: "delivery.unknown",
   event_changed: "delivery.eventChanged",
-  helper_missing: "errors.helperMissing",
   helper_timeout: "errors.helperTimeout",
   helper_unavailable: "errors.helperUnavailable",
   unsupported_platform: "connections.unsupported",
@@ -55,6 +55,8 @@ export function errorNotice(error: unknown): Notice {
       : notice("errors.eventsIncomplete");
   }
   const code = typeof data?.code === "string" ? data.code : "";
+  const helperKey = helperErrorKey(code);
+  if (helperKey) return notice(helperKey);
   if (Object.hasOwn(errorKeys, code))
     return notice(errorKeys[code as keyof typeof errorKeys]);
   if (status === 401 || status === 403) return notice("errors.ownerRequired");

@@ -49,6 +49,7 @@ export type Confirmation = {
   mode: "provider" | "app";
 };
 export type Connection = {
+  code?: string;
   id: string;
   provider: string;
   displayName: ConnectionName;

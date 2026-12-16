@@ -427,7 +427,8 @@ class CalendarTest(unittest.TestCase):
 
         with (
             patch("platform.system", return_value="Darwin"),
-            patch("pathlib.Path.is_file", return_value=True),
+            patch("platform.mac_ver", return_value=("14.0", "", "")),
+            patch.object(apple, "_require_build"),
             patch("subprocess.run", side_effect=respond),
             patch.object(self.provider, "create", side_effect=apple.create),
         ):

@@ -1,6 +1,6 @@
 {
   "name": "crew-calendar",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "displayName": "Calendar",
   "description": "A calendar inside Crew. When you settle on a time in chat, Crew can save the event here, and you can add or edit events yourself. On macOS it also shows your Apple Calendar events.",
   "highlights": [
@@ -15,7 +15,10 @@
     "Keep the times you agree on in Crew chats as calendar events, and plan your week in the same window."
   ],
   "configuration": [
-    "No account or sign-in is needed. Scheduling suggestions need one hook registered under Agent features → Hooks, and the app shows the exact command. Remove that hook before you uninstall. On macOS 14 or later, allow Calendar access to see Apple Calendar events."
+    "No account or sign-in is required.",
+    "For scheduling suggestions, register the hook shown in Calendar under Agent features → Hooks. Remove it before uninstalling.",
+    "Apple Calendar is optional. It requires macOS 14 or later and Xcode Command Line Tools or Xcode.",
+    "The installer builds the helper locally when the tools are available. Calendar asks for access when you connect."
   ],
   "tags": [
     "calendar",
@@ -63,7 +66,6 @@
   "platform": {
     "os": [
       "macos",
-      "windows",
       "linux"
     ],
     "arch": []
@@ -77,5 +79,8 @@
     "ui/assets/store/screenshot-conversation.png",
     "ui/assets/store/screenshot-event.png"
   ],
-  "license": "MIT"
+  "license": "MIT",
+  "setup": {
+    "onInstall": "/bin/bash native/build.sh"
+  }
 }

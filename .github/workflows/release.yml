@@ -44,19 +44,11 @@ jobs:
             package-lock.json
             ui/package-lock.json
 
-      - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_26.3.app
-
       - name: Build runtime package
         run: |
           npm ci --ignore-scripts
           npm --prefix ui ci --ignore-scripts
           npm run package
-
-      - name: Verify packaged Universal helper
-        run: |
-          xcrun lipo ".build/crew-calendar/native/Crew Calendar Bridge.app/Contents/MacOS/CrewCalendarBridge" -verify_arch arm64 x86_64
-          codesign --verify --strict --all-architectures ".build/crew-calendar/native/Crew Calendar Bridge.app"
 
       - name: Create deployment commit and tag
         id: release

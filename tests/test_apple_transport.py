@@ -2,6 +2,7 @@
 
 import json
 import platform
+import plistlib
 import subprocess
 import tempfile
 import unittest
@@ -23,7 +24,26 @@ class AppleTransportTest(unittest.TestCase):
         )
         executable = self.provider.bundle / "Contents/MacOS/CrewCalendarBridge"
         executable.parent.mkdir(parents=True)
-        executable.touch()
+        executable.touch(mode=0o755)
+        self.executable = executable
+        self.plist = self.provider.bundle / "Contents/Info.plist"
+        metadata = plistlib.dumps({"CFBundleShortVersionString": "1.0.0"})
+        (self.provider.bundle.parent / "Info.plist").write_bytes(metadata)
+        self.plist.write_bytes(metadata)
+
+    def test_previous_version_is_not_launched(self):
+        self.plist.write_bytes(plistlib.dumps({"CFBundleShortVersionString": "0.9.0"}))
+        with patch.object(apple.subprocess, "run") as run:
+            with self.assertRaises(apple.CalendarError) as error:
+                self.provider.status()
+            self.assertEqual(error.exception.code, "helper_outdated")
+            run.assert_not_called()
+
+    def test_helper_requires_execute_permission(self):
+        self.executable.chmod(0o600)
+        with self.assertRaises(apple.CalendarError) as error:
+            self.provider._require_build()
+        self.assertEqual(error.exception.code, "helper_outdated")
 
     def folders(self):
         return list((self.root / "data/native-requests").iterdir())
@@ -84,3 +104,22 @@ class AppleTransportTest(unittest.TestCase):
         with self.assertRaises(apple.CalendarError):
             self.invoke(launch)
         self.assertEqual(self.folders(), [])
+
+
+class OptionalAppleHelperTest(unittest.TestCase):
+    def test_connections_report_missing_build_without_starting_anything(self):
+        from tests.support import Services
+
+        with (
+            tempfile.TemporaryDirectory() as t,
+            patch("platform.system", return_value="Darwin"),
+            patch("platform.mac_ver", return_value=("14.0", "", "")),
+            patch.object(apple.subprocess, "run") as run,
+        ):
+            service = Services(Path(t) / "data").calendar()
+            (connection,) = service.list_connections()["connections"]
+            self.assertEqual(connection["state"], "unavailable")
+            self.assertEqual(connection["code"], "helper_missing")
+            self.assertFalse(connection["capabilities"]["create"])
+            self.assertEqual(service.list_items()["items"], [])
+            run.assert_not_called()

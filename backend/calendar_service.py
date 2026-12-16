@@ -57,6 +57,9 @@ class CalendarService:
                         "provider": binding.provider_key,
                         "displayName": binding.display_name(),
                         "state": "unavailable",
+                        "code": exc.code
+                        if isinstance(exc, CalendarError)
+                        else "provider_error",
                         "message": (
                             exc.message
                             if isinstance(exc, CalendarError)

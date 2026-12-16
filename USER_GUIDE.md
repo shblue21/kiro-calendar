@@ -12,7 +12,7 @@ Always install `.build/crew-calendar`, not the repository root. The package cont
 
 For an existing installation, use Crew's app update action with `.build/crew-calendar` as the source. Updates that add API permissions may require disabling and re-enabling Calendar.
 
-The macOS helper is a Universal binary containing Apple Silicon (arm64) and Intel (x86_64) code for macOS 14 or later. It uses a local ad-hoc signature; Developer ID signing and notarization are not configured. Rebuilding the helper may cause macOS to request calendar access again.
+If you use Apple Calendar, see [helper setup and recovery](MACOS_HELPER.md). macOS may ask for access again after an update.
 
 ## Create your first event
 
