@@ -1,7 +1,6 @@
-import { InlineError } from "./layout/InlineError";
 import { SettingsPage } from "./settings/SettingsLayout";
 import { ControlCell } from "./layout/Controls";
-import { WorkspacePage, Section } from "./layout/WorkspacePage";
+import { WorkspacePage } from "./layout/WorkspacePage";
 import type { EventSeed } from "./calendar/creation";
 import { useAppApi, useAppInfo, useChatLauncher } from "@kirocrew/app-sdk";
 import { Btn, PageHeader, SegmentedControl } from "@kirocrew/app-sdk/ui";
@@ -26,7 +25,7 @@ import {
   NewEventEditor,
   ProposalEditor,
 } from "./live/EventEditors";
-import { EventTrash } from "./live/EventTrash";
+import { ActivityPage } from "./live/ActivityPage";
 import { ExternalSavePanel } from "./live/ExternalSavePanel";
 import { calendarItems, eventItems } from "./live/projection";
 import type { CalendarItem } from "./live/types";
@@ -448,32 +447,13 @@ function CalendarWorkspace({
         </WorkspacePage>
       )}
       {page === "activity" && (
-        <WorkspacePage label={t("navigation.activity")}>
-          {recordError && <InlineError>{renderNotice(recordError)}</InlineError>}
-          <Section title={t("common.externalSaveHistory")}>
-            <div>
-              {records
-                .filter(
-                  (d) =>
-                    d.status === "confirmed" &&
-                    d.destination?.connectionId !== "crew" &&
-                    !d.deletedAt,
-                )
-                .map((d) => (
-                  <div className="cc-list-row" key={d.id}>
-                    <strong>{d.title}</strong>
-                    <Btn onClick={() => openDelivery(d)}>{t("common.saveStatus")}</Btn>
-                  </div>
-                ))}
-            </div>
-          </Section>
-          <EventTrash
-            items={records.filter((d) => !!d.deletedAt)}
-            loadFailed={!!recordError}
-            busy={trashBusy}
-            onRestore={restore}
-          />
-        </WorkspacePage>
+        <ActivityPage
+          records={records}
+          error={recordError}
+          trashBusy={trashBusy}
+          onOpenDelivery={openDelivery}
+          onRestore={restore}
+        />
       )}
       {editor &&
         (!editor.item ? (
