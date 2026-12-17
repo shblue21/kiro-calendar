@@ -190,7 +190,7 @@ function CalendarWorkspace({
       openDelivery(draft);
       return;
     }
-    if ((!draft || draft.status === "proposed") && !preferencesReady) {
+    if ((!draft || can(draft, "accept")) && !preferencesReady) {
       setFeedback(notice("editor.destinationLoading"));
       return;
     }
@@ -264,7 +264,7 @@ function CalendarWorkspace({
         )}
         {draft && can(draft, "edit") && (
           <Btn onClick={() => edit(draft)}>
-            {draft.status === "proposed" ? t("common.reviewAndSave") : t("common.edit")}
+            {can(draft, "accept") ? t("common.reviewAndSave") : t("common.edit")}
           </Btn>
         )}
         {draft?.status === "confirmed" && draft.destination.connectionId !== "crew" && (

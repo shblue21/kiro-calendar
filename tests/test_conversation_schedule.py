@@ -91,6 +91,26 @@ class ConversationScheduleTest(unittest.TestCase):
         self.assertTrue(replay["replayed"])
         self.assertEqual(replay["item"], saved["item"])
 
+    def test_replay_survives_unrelated_broken_acceptance_in_either_order(self):
+        fields = self.fields()
+        saved = self.schedule.register(fields, CALLER)
+        draft, _ = self.services.drafts.create(FIELDS, CALLER)
+        accepted = self.schedule.register(
+            self.fields(draftId=draft["id"], revision=1), CALLER
+        )["item"]
+        for year in (2000, 2099):
+            with self.subTest(year=year):
+                self.services.repository.save_item(
+                    {
+                        **accepted,
+                        "acceptance": None,
+                        "createdAt": f"{year}-01-01T00:00:00Z",
+                    }
+                )
+                replay = self.schedule.register(fields, CALLER)
+                self.assertTrue(replay["replayed"])
+                self.assertEqual(replay["item"], saved["item"])
+
     def test_same_request_concurrency_and_replay_after_edit_and_delete(self):
         fields = self.fields()
         with ThreadPoolExecutor(max_workers=4) as pool:

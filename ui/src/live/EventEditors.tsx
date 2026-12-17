@@ -5,6 +5,7 @@ import type { CivilDate } from "../calendar/dates.ts";
 import { confirmationAction } from "../i18n/delivery";
 import { t } from "../i18n/index.ts";
 import { DestinationSelect, destinationKey } from "./DestinationSelect";
+import type { EventFields } from "./eventFields";
 import { EventForm } from "./EventForm";
 import type { CalendarItem, Connection, Destination } from "./types";
 import { can } from "./types";
@@ -66,47 +67,57 @@ export function ProposalEditor(
 ) {
   const api = useAppApi(),
     { name } = useAppInfo();
-  const base = `/api/apps/${name}/calendar`;
+  const itemPath = `/api/apps/${name}/calendar/items/${props.item.id}`;
   const [target, setTarget] = useState(props.defaultDestination),
     [requestId] = useState(() => crypto.randomUUID());
+  const canAccept = can(props.item, "accept");
+  const saveDraftLabel = t("common.saveDraftChanges");
+
+  async function saveDraft(fields: EventFields) {
+    const result = parseItemResponse(
+      await api.put(itemPath, {
+        ...fields,
+        revision: props.item.revision,
+      }),
+    );
+    await props.onSaved(result.item);
+  }
+
+  async function accept(fields: EventFields) {
+    const result = parseItemResponse(
+      await api.post(`${itemPath}/accept`, {
+        ...fields,
+        revision: props.item.revision,
+        destination: target,
+        requestId,
+      }),
+    );
+    await props.onSaved(result.item);
+  }
+
   return (
     <EventForm
       {...props}
       heading={t("common.reviewSuggestion")}
       label={t("common.draftForReview")}
-      submitLabel={saveLabel(target, props.connections, t("common.saveAsEvent"))}
-      targetChanged={
-        destinationKey(target) !== destinationKey(props.defaultDestination)
+      submitLabel={
+        canAccept
+          ? saveLabel(target, props.connections, t("common.saveAsEvent"))
+          : saveDraftLabel
       }
-      secondary={{
-        label: t("common.saveDraftChanges"),
-        action: async (fields) => {
-          const result = parseItemResponse(
-            await api.put(`${base}/items/${props.item.id}`, {
-              ...fields,
-              revision: props.item.revision,
-            }),
-          );
-          await props.onSaved(result.item);
-        },
-      }}
-      onSubmit={async (fields) => {
-        const result = parseItemResponse(
-          await api.post(`${base}/items/${props.item.id}/accept`, {
-            ...fields,
-            revision: props.item.revision,
-            destination: target,
-            requestId,
-          }),
-        );
-        await props.onSaved(result.item);
-      }}
+      targetChanged={
+        canAccept && destinationKey(target) !== destinationKey(props.defaultDestination)
+      }
+      secondary={canAccept ? { label: saveDraftLabel, action: saveDraft } : undefined}
+      onSubmit={canAccept ? accept : saveDraft}
     >
-      <DestinationSelect
-        connections={props.connections}
-        value={target}
-        onChange={setTarget}
-      />
+      {canAccept && (
+        <DestinationSelect
+          connections={props.connections}
+          value={target}
+          onChange={setTarget}
+        />
+      )}
     </EventForm>
   );
 }

@@ -73,6 +73,18 @@ def delivery(item):
     }
 
 
+def has_draft_id(item):
+    return len(item["id"]) == 16
+
+
+def acceptance_id(item):
+    acceptance = item.get("acceptance")
+    value = acceptance.get("id") if isinstance(acceptance, dict) else None
+    if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{32}", value):
+        return value
+    return None
+
+
 def actions(item):
     op = delivery(item)
     state = op["state"] if op else None
@@ -83,6 +95,12 @@ def actions(item):
     if item.get("deletedAt"):
         return ["restore"]
     if item["status"] == "proposed":
+        if (
+            not has_draft_id(item)
+            or "creationDigest" in item
+            or acceptance_id(item) is not None
+        ):
+            return ["edit", "dismiss"]
         return ["edit", "accept", "dismiss"]
     if item["status"] != "confirmed":
         return []

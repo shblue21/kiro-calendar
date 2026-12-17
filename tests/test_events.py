@@ -123,6 +123,116 @@ class EventTests(unittest.TestCase):
         )
         self.assertEqual(len(self.services.repository.items()), 1)
 
+    def test_lost_acceptance_id_blocks_new_saves_without_hiding_items(self):
+        repo = self.services.repository
+        draft, _ = self.services.drafts.create(FIELDS, ORIGIN)
+        other, _ = self.services.drafts.create({**FIELDS, "title": "다른 초안"}, ORIGIN)
+        fields = {**self.fields(), "revision": 1}
+        accepted = self.service.items.accept(draft["id"], fields)
+        del accepted["acceptance"]
+        for change in [
+            {},
+            {"acceptance": None},
+            {"acceptance": {}},
+            {"acceptance": {"id": "bad"}},
+        ]:
+            with self.subTest(change=change):
+                repo.save_item({**accepted, **change})
+                before = repo.items()
+                with self.assertRaises(StorageUnavailable):
+                    self.service.items.create(fields)
+                with self.assertRaises(StorageUnavailable):
+                    self.service.items.accept(
+                        other["id"], {**self.fields(), "revision": 1}
+                    )
+                self.assertEqual(repo.items(), before)
+                self.assertEqual(len(self.service.list_items()["items"]), 2)
+
+    def test_stray_acceptance_fields_do_not_block_unrelated_saves(self):
+        repo = self.services.repository
+        direct = self.service.items.create(self.fields())
+        draft, _ = self.services.drafts.create(FIELDS, ORIGIN)
+        other, _ = self.services.drafts.create({**FIELDS, "title": "다른 초안"}, ORIGIN)
+        dismissed = self.service.items.dismiss(other["id"], {"revision": 1})
+        repo.save_item({**direct, "acceptance": {}})
+        repo.save_item({**draft, "acceptance": None})
+        repo.save_item({**dismissed, "acceptance": {"id": "bad"}})
+        self.service.items.create(self.fields())
+        self.service.items.accept(draft["id"], {**self.fields(), "revision": 1})
+        self.assertEqual(len(repo.items()), 4)
+
+    def test_proposed_status_cannot_turn_a_saved_event_back_into_a_draft(self):
+        repo = self.services.repository
+        draft, _ = self.services.drafts.create(FIELDS, ORIGIN)
+        acceptance = {**self.fields(), "revision": 1}
+        accepted = self.service.items.accept(draft["id"], acceptance)
+        creation = self.fields()
+        direct = self.service.items.create(creation)
+        for saved, fields in ((accepted, acceptance), (direct, creation)):
+            with self.subTest(item_id=saved["id"]):
+                repo.save_item({**saved, "status": "proposed"})
+                try:
+                    before = repo.items()
+                    attempt = {**self.fields(), "revision": saved["revision"]}
+                    with self.assertRaises(CalendarError) as denied:
+                        self.service.items.accept(saved["id"], attempt)
+                    self.assertEqual(denied.exception.code, "action_unavailable")
+                    with self.assertRaises(StorageUnavailable):
+                        self.service.items.create(fields)
+                    self.assertEqual(repo.items(), before)
+                    row = next(
+                        item
+                        for item in self.service.list_items()["items"]
+                        if item["id"] == saved["id"]
+                    )
+                    self.assertEqual(row["actions"], ["edit", "dismiss"])
+                finally:
+                    repo.save_item(saved)
+        self.service.items.create(self.fields())
+
+    def test_missing_digests_reserve_only_their_own_request_ids(self):
+        repo = self.services.repository
+        creation = self.fields()
+        direct = self.service.items.create(creation)
+        draft, _ = self.services.drafts.create(FIELDS, ORIGIN)
+        other, _ = self.services.drafts.create({**FIELDS, "title": "다른 초안"}, ORIGIN)
+        acceptance = {**self.fields(), "revision": 1}
+        accepted = self.service.items.accept(draft["id"], acceptance)
+        del direct["creationDigest"]
+        del accepted["acceptance"]["digest"]
+        repo.save_item(direct)
+        repo.save_item(accepted)
+        with self.assertRaises(StorageUnavailable):
+            self.service.items.accept(draft["id"], acceptance)
+        with self.assertRaises(StorageUnavailable):
+            self.service.items.accept(other["id"], {**creation, "revision": 1})
+        self.service.items.create(self.fields())
+        self.assertEqual(len(repo.items()), 4)
+
+    def test_direct_event_also_reserves_its_recorded_acceptance_id(self):
+        creation = self.fields()
+        direct = self.service.items.create(creation)
+        acceptance = self.fields()
+        direct["acceptance"] = {
+            "id": uuid.UUID(acceptance["requestId"]).hex,
+            "digest": "a" * 64,
+        }
+        self.services.repository.save_item(direct)
+        with self.assertRaises(CalendarError) as conflict:
+            self.service.items.create(acceptance)
+        self.assertEqual(conflict.exception.code, "request_conflict")
+        self.assertEqual(self.service.items.create(creation), direct)
+        self.service.items.create(self.fields())
+        self.assertEqual(len(self.services.repository.items()), 2)
+
+    def test_duplicate_receipts_cannot_identify_a_single_replay(self):
+        draft, _ = self.services.drafts.create(FIELDS, ORIGIN)
+        fields = {**self.fields(), "revision": 1}
+        accepted = self.service.items.accept(draft["id"], fields)
+        self.services.repository.save_item({**accepted, "id": uuid.uuid4().hex[:16]})
+        with self.assertRaises(StorageUnavailable):
+            self.service.items.accept(draft["id"], fields)
+
     def test_disk_failure_preserves_unaccepted_proposal(self):
         proposal = self.services.drafts.create(FIELDS, ORIGIN)[0]
         with patch.object(

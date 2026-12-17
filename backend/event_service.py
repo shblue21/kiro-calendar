@@ -7,12 +7,13 @@ Creation receipts survive edits/deletion, so replay cannot overwrite or resurrec
 from __future__ import annotations
 import hashlib
 import json
+import re
 import uuid
 from datetime import datetime, timezone
 from .calendar_domain import CalendarError, event_payload
-from .domain import SCHEMA_VERSION, DraftError, ItemNotFound
+from .domain import SCHEMA_VERSION, DraftError, ItemNotFound, StorageUnavailable
 from .timezone import system_timezone
-from .entry_policy import require_action, require_revision
+from .entry_policy import acceptance_id, has_draft_id, require_action, require_revision
 
 
 def stamp():
@@ -31,6 +32,60 @@ def request_id(value):
         return uuid.UUID(value).hex
     except (ValueError, TypeError, AttributeError) as exc:
         raise DraftError("저장 요청 식별자를 확인하세요.") from exc
+
+
+def _find_replay(items, receipt, draft_id, digest, origin):
+    """Creation and acceptance share request IDs. Only a unique match can replay."""
+    previous = None
+    missing_receipt_id = False
+    for item in items:
+        # Any recorded acceptance reserves its ID. Only confirmed drafts require one.
+        recorded_acceptance_id = acceptance_id(item)
+        if (
+            recorded_acceptance_id is None
+            and has_draft_id(item)
+            and item["status"] == "confirmed"
+        ):
+            missing_receipt_id = True
+        if item["id"] != receipt and recorded_acceptance_id != receipt:
+            continue
+
+        if (
+            previous is not None
+            or item["status"] != "confirmed"
+            or item["id"] == recorded_acceptance_id
+        ):
+            raise StorageUnavailable("저장 요청 기록을 확인할 수 없습니다")
+        previous = item
+
+    # A missing ID prevents proving a request is new, but not replaying a known one.
+    if previous is None:
+        if missing_receipt_id:
+            raise StorageUnavailable("승인된 일정의 저장 요청 ID를 확인할 수 없습니다")
+        return None
+
+    if previous["id"] == receipt:
+        accepted_draft_id = None
+        stored_digest = previous.get("creationDigest")
+    else:
+        accepted_draft_id = previous["id"]
+        stored_digest = previous["acceptance"].get("digest")
+    if not isinstance(stored_digest, str) or not re.fullmatch(
+        r"[0-9a-f]{64}", stored_digest
+    ):
+        raise StorageUnavailable("저장 요청 기록을 확인할 수 없습니다")
+    if (
+        accepted_draft_id != draft_id
+        or stored_digest != digest
+        or (
+            origin is not None
+            and previous["origin"]["sessionKey"] != origin["sessionKey"]
+        )
+    ):
+        raise CalendarError(
+            "request_conflict", "같은 저장 요청의 내용이나 대상이 변경되었습니다."
+        )
+    return previous
 
 
 class EventService:
@@ -63,31 +118,10 @@ class EventService:
             json.dumps(command, sort_keys=True).encode()
         ).hexdigest()
         with self.repository.transaction():
-            # Creation and acceptance share the request namespace. Reusing a key
-            # cannot switch operation, target, caller or agreed contents.
-            for previous in self.repository.items(strict=True):
-                creation = previous["id"] == receipt and "creationDigest" in previous
-                acceptance = previous.get("acceptance", {}).get("id") == receipt
-                if not creation and not acceptance:
-                    continue
-                previous_digest = (
-                    previous["creationDigest"]
-                    if creation
-                    else previous["acceptance"]["digest"]
-                )
-                if (
-                    creation != (draft_id is None)
-                    or (acceptance and previous["id"] != draft_id)
-                    or previous_digest != digest
-                    or (
-                        origin is not None
-                        and previous["origin"]["sessionKey"] != origin["sessionKey"]
-                    )
-                ):
-                    raise CalendarError(
-                        "request_conflict",
-                        "같은 저장 요청의 내용이나 대상이 변경되었습니다.",
-                    )
+            previous = _find_replay(
+                self.repository.items(strict=True), receipt, draft_id, digest, origin
+            )
+            if previous is not None:
                 return previous, True
 
             if origin is not None:
