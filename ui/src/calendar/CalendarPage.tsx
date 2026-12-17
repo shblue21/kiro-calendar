@@ -35,7 +35,7 @@ type Props = {
   layout: CalendarLayout;
   onLayout: (layout: CalendarLayout) => void;
   onView: (view: CalendarView) => void;
-  notice?: ReactNode;
+  loadError?: ReactNode;
   onReload: () => void;
   eventActions: (id: string) => ReactNode;
   focusDate: CivilDate;
@@ -57,7 +57,7 @@ export function CalendarPage({
   layout,
   onLayout,
   onView,
-  notice,
+  loadError,
   onReload,
   eventActions,
   focusDate,
@@ -201,7 +201,7 @@ export function CalendarPage({
             />
           </div>
         )}
-        {notice}
+        {loadError}
         <div
           className={`cc-workspace ${selected ? "cc-has-detail" : ""} ${contentWidth >= VIEW_LAYOUT.dockDetailAbovePx ? "cc-detail-docked" : "cc-detail-overlay"}`}
         >
@@ -238,7 +238,8 @@ export function CalendarPage({
                   onView("month");
                 }}
               />
-            ) : items.length === 0 && (effectiveLayout === "list" || filteredOut) ? (
+            ) : filteredOut ||
+              (!loadError && !items.length && effectiveLayout === "list") ? (
               <div className="cc-empty">
                 <div className="cc-empty-icon">
                   <CalendarDays size={32} />

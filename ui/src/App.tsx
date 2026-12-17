@@ -388,19 +388,17 @@ function CalendarWorkspace({
           onReload={() => void refresh()}
           onAdd={(seed) => edit(null, seed)}
           eventActions={actions}
-          notice={
-            <>
-              {(recordError || eventError || connectionError) && (
-                <div className="cc-feedback cc-feedback--error" role="alert">
-                  <AlertCircle size={16} aria-hidden="true" />
-                  {[recordError, eventError, connectionError]
-                    .map(renderNotice)
-                    .filter(Boolean)
-                    .join(" ")}
-                  <Btn onClick={() => void refresh()}>{t("common.checkAgain")}</Btn>
-                </div>
-              )}
-            </>
+          loadError={
+            (recordError || eventError || connectionError) && (
+              <div className="cc-feedback cc-feedback--error" role="alert">
+                <AlertCircle size={16} aria-hidden="true" />
+                {[recordError, eventError, connectionError]
+                  .map(renderNotice)
+                  .filter(Boolean)
+                  .join(" ")}
+                <Btn onClick={() => void refresh()}>{t("common.checkAgain")}</Btn>
+              </div>
+            )
           }
         />
       </div>
@@ -454,6 +452,7 @@ function CalendarWorkspace({
           </Section>
           <EventTrash
             items={records.filter((d) => !!d.deletedAt)}
+            loadFailed={!!recordError}
             onRestore={restore}
           />
         </WorkspacePage>

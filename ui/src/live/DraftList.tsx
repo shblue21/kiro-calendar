@@ -31,7 +31,7 @@ export function DraftList({
       actions={<Btn onClick={onRefresh}>{t("common.refreshDrafts")}</Btn>}
     >
       {error && <InlineError>{renderNotice(error)}</InlineError>}
-      {!drafts.length && (
+      {!error && !drafts.length && (
         <>
           <p>{t("common.noDraftsToReview")}</p>
           <p className="cc-page-section-note">{t("drafts.emptyHint")}</p>

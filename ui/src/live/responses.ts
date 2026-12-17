@@ -94,7 +94,7 @@ function operation(value: unknown) {
       (object(value.verification) && text(value.verification.state)))
   );
 }
-function item(value: unknown) {
+function item(value: unknown): value is CalendarItem {
   return (
     object(value) &&
     strings(value, "id", "title", "reason") &&
@@ -195,15 +195,27 @@ export function parseSettingsResponse(value: unknown): SettingsResponse {
       ),
   );
 }
-export function parseItemsResponse(value: unknown): {
-  items: CalendarItem[];
-  errors: unknown[];
-} {
-  return checked(
-    value,
-    object(value) && array(value.items, item) && Array.isArray(value.errors),
-  );
+
+type ItemsResponse = { items: CalendarItem[]; errors: unknown[] };
+
+export function parseItemsResponse(value: unknown): ItemsResponse {
+  if (!object(value) || !Array.isArray(value.items) || !Array.isArray(value.errors))
+    throw new NoticeError(notice("errors.invalidResponse"));
+  if (value.items.every(item)) return value as ItemsResponse;
+
+  const items: CalendarItem[] = [];
+  const errors = [...value.errors];
+  for (const row of value.items) {
+    if (item(row)) {
+      items.push(row);
+      continue;
+    }
+    const itemId = object(row) && text(row.id) ? row.id : undefined;
+    errors.push({ code: "item_unavailable", itemId });
+  }
+  return { items, errors };
 }
+
 export function parseEventsResponse(value: unknown): {
   events: CalendarEvent[];
   errors: unknown[];

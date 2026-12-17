@@ -108,4 +108,4 @@ def require_revision(item, revision):
 
 
 def view(item):
-    return {**item, "delivery": delivery(item), "actions": actions(item)}
+    return {"reason": "", **item, "delivery": delivery(item), "actions": actions(item)}

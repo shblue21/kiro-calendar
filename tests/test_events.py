@@ -59,6 +59,25 @@ class EventTests(unittest.TestCase):
         self.assertEqual(restored["title"], "수정")
         self.assertEqual(Services(self.root).repository.get_item(item["id"]), restored)
 
+    def test_missing_reason_defaults_only_in_the_response(self):
+        item = self.service.items.create(self.fields())
+        del item["reason"]
+        repo = self.services.repository
+        repo.save_item(item)
+        path = repo.item_path(item["id"])
+        original = path.read_bytes()
+        draft, _ = self.services.drafts.create(
+            {**FIELDS, "reason": "회의 준비"}, ORIGIN
+        )
+
+        result = self.service.list_items()
+        self.assertEqual(result["errors"], [])
+        self.assertEqual(
+            {row["id"]: row["reason"] for row in result["items"]},
+            {item["id"]: "", draft["id"]: "회의 준비"},
+        )
+        self.assertEqual(path.read_bytes(), original)
+
     def test_delivery_faults_do_not_hide_healthy_local_items(self):
         local = self.service.items.create(self.fields())
         legacy = self.root / "calendar/operations"

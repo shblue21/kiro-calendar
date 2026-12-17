@@ -10,13 +10,16 @@ import type { CalendarItem } from "./types";
 import { can } from "./types";
 export function EventTrash({
   items,
+  loadFailed,
   onRestore,
 }: {
   items: CalendarItem[];
+  loadFailed: boolean;
   onRestore: (item: CalendarItem) => Promise<void>;
 }) {
   const [busy, setBusy] = useState(""),
     [error, setError] = useState<Notice | null>(null);
+  if (loadFailed && !items.length) return null;
   return (
     <section className="cc-section">
       <Disclosure title={t("trash.count", { count: items.length })}>

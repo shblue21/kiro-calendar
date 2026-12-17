@@ -112,7 +112,32 @@ test("external event origins are optional but present conversation keys must be 
   }
 });
 
-test("malformed envelopes and consumed nested fields are rejected, never replaced or filtered", () => {
+test("item lists isolate invalid records and preserve server errors and order", () => {
+  const other = { ...item, id: "event-2" };
+  const broken = { ...item, id: "broken", actions: null };
+  const existing = { code: "item_unavailable", itemId: "unreadable" };
+  const response = {
+    items: [item, broken, other, { ...item, id: "unknown", source: "unknown" }],
+    errors: [existing],
+  };
+  const result = parseItemsResponse(response);
+  assert.deepEqual(result.items, [item, other]);
+  assert.deepEqual(result.errors, [
+    existing,
+    { code: "item_unavailable", itemId: "broken" },
+    { code: "item_unavailable", itemId: "unknown" },
+  ]);
+  assert.deepEqual(response.errors, [existing]);
+  assert.throws(() => parseItemResponse({ item: broken }), NoticeError);
+});
+
+test("unidentifiable records still report an error when no items survive", () => {
+  const result = parseItemsResponse({ items: [null], errors: [] });
+  assert.deepEqual(result.items, []);
+  assert.deepEqual(result.errors, [{ code: "item_unavailable", itemId: undefined }]);
+});
+
+test("malformed envelopes and invalid single responses are rejected", () => {
   const cases: [(value: unknown) => unknown, unknown][] = [
     [parseTimezoneResponse, {}],
     [parseTimezoneResponse, { timezone: "not/a-zone" }],
@@ -127,7 +152,6 @@ test("malformed envelopes and consumed nested fields are rejected, never replace
     ],
     [parseItemsResponse, { items: null, errors: [] }],
     [parseItemsResponse, { items: [item] }],
-    [parseItemsResponse, { items: [item, { ...item, actions: null }], errors: [] }],
     [parseItemResponse, { item: { ...item, destination: null } }],
     [parseItemResponse, { item: { ...item, origin: null } }],
     [parseItemResponse, { item: { ...item, start: "not-a-time" } }],
