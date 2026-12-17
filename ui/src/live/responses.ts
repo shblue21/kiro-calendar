@@ -174,6 +174,9 @@ function checked<T>(value: unknown, valid: boolean): T {
   return value as T;
 }
 
+export function parseTimezoneResponse(value: unknown): { timezone: string } {
+  return checked(value, object(value) && timezone(value.timezone));
+}
 export function parseSettingsResponse(value: unknown): SettingsResponse {
   return checked(
     value,

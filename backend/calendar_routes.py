@@ -7,6 +7,7 @@ from .composition import Services
 from .calendar_domain import CalendarError
 from .domain import DraftError, StorageUnavailable
 from .entry_policy import view
+from .timezone import system_timezone
 
 _tasks: set[asyncio.Task] = set()
 
@@ -192,6 +193,13 @@ async def reconcile(request, ctx):
     return await _run(request, ctx, work)
 
 
+async def timezone_get(request, ctx):
+    async def work(_):
+        return {"timezone": await asyncio.to_thread(system_timezone)}
+
+    return await _run(request, ctx, work)
+
+
 async def preferences_get(request, ctx):
     async def work(s):
         return {"preferences": await asyncio.to_thread(s.storage.preferences)}
@@ -234,6 +242,7 @@ def routes():
                 "/calendar/items/{item_id}/delivery/{operation_id}/reconcile",
                 reconcile,
             ),
+            ("GET", "/calendar/timezone", timezone_get),
             ("GET", "/calendar/preferences", preferences_get),
             ("PUT", "/calendar/preferences", preferences_put),
             ("GET", "/calendar/connection", connection_get),

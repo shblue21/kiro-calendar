@@ -16,7 +16,7 @@ import type { Notice } from "./i18n/notice.ts";
 import { notice, NoticeError, renderNotice } from "./i18n/notice.ts";
 import { useLocale } from "./i18n/useLocale";
 import { errorNotice } from "./live/api";
-import { parseSettingsResponse, parseItemResponse } from "./live/responses";
+import { parseTimezoneResponse, parseItemResponse } from "./live/responses";
 import { useCalendarData } from "./live/useCalendarData";
 import { CalendarConnections } from "./live/CalendarConnections";
 import { CalendarPreferences } from "./live/CalendarPreferences";
@@ -40,40 +40,45 @@ export default function CalendarApp() {
     { name } = useAppInfo();
   const [zone, setZone] = useState(""),
     [error, setError] = useState<Notice | null>(null);
-  const load = useCallback(async () => {
+  const timezoneSequence = useRef(0);
+  const refreshTimezone = useCallback(async () => {
+    const seq = ++timezoneSequence.current;
     try {
-      const body = parseSettingsResponse(
-        await api.current.get(`/api/apps/${name}/settings`),
+      const { timezone } = parseTimezoneResponse(
+        await api.current.get(`/api/apps/${name}/calendar/timezone`),
       );
-      setZone(body.settings.timezone);
-      setError(null);
-      return body.settings.timezone;
+      if (seq === timezoneSequence.current) {
+        setZone(timezone);
+        setError(null);
+      }
+      return timezone;
     } catch {
-      setError(notice("timezone.loadError"));
-      throw new NoticeError(notice("timezone.loadError"));
+      const loadError = notice("timezone.loadError");
+      if (seq === timezoneSequence.current) setError(loadError);
+      throw new NoticeError(loadError);
     }
   }, [name]);
   useEffect(() => {
-    const refreshZone = () => {
-      void load().catch(() => {});
+    const handleFocus = () => {
+      void refreshTimezone().catch(() => {});
     };
-    refreshZone();
-    window.addEventListener("focus", refreshZone);
-    return () => window.removeEventListener("focus", refreshZone);
-  }, [load]);
+    handleFocus();
+    window.addEventListener("focus", handleFocus);
+    return () => window.removeEventListener("focus", handleFocus);
+  }, [refreshTimezone]);
   if (!zone)
     return (
       <div className="cc-calendar">
         <style>{styles}</style>
         <p role="status">{renderNotice(error) || t("common.loadingCalendar")}</p>
         {error && (
-          <Btn onClick={() => void load().catch(() => {})}>
+          <Btn onClick={() => void refreshTimezone().catch(() => {})}>
             {t("common.checkAgain")}
           </Btn>
         )}
       </div>
     );
-  return <CalendarWorkspace timezone={zone} refreshTimezone={load} />;
+  return <CalendarWorkspace timezone={zone} refreshTimezone={refreshTimezone} />;
 }
 function CalendarWorkspace({
   timezone,

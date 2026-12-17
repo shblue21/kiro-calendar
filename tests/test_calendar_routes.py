@@ -7,7 +7,7 @@ import uuid
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
-from tests.support import use_timezone, FIELDS, external_calendar, load
+from tests.support import use_timezone, FIELDS, TEST_TIMEZONE, external_calendar, load
 
 routes = load("calendar_routes")
 try:
@@ -41,6 +41,7 @@ class CalendarRouteTest(unittest.IsolatedAsyncioTestCase):
             patch.object(routes, "Services") as services,
         ):
             for endpoint in [
+                routes.timezone_get,
                 routes.item_get,
                 routes.authorize,
                 routes.prepare,
@@ -56,6 +57,26 @@ class CalendarRouteTest(unittest.IsolatedAsyncioTestCase):
                 result = await endpoint(Request({}, operation_id="a" * 32), self.ctx)
                 self.assertEqual(result.status, 403)
             services.assert_not_called()
+
+    async def test_timezone_is_independent_of_proposal_settings(self):
+        (self.ctx.data_dir / "settings.json").write_text("{", encoding="utf-8")
+        with (
+            patch.object(routes, "_owner", AsyncMock(return_value=None)),
+            patch.object(routes, "system_timezone", return_value=TEST_TIMEZONE),
+        ):
+            response = await routes.timezone_get(Request(), self.ctx)
+            self.assertEqual(response.status, 200)
+            self.assertEqual(json.loads(response.text), {"timezone": TEST_TIMEZONE})
+
+    async def test_unavailable_system_timezone_returns_503(self):
+        with (
+            patch.object(routes, "_owner", AsyncMock(return_value=None)),
+            patch.object(
+                routes, "system_timezone", side_effect=routes.StorageUnavailable
+            ),
+        ):
+            response = await routes.timezone_get(Request(), self.ctx)
+            self.assertEqual(response.status, 503)
 
     async def test_direct_create_route_commits_a_local_event_and_replays(self):
         body = {

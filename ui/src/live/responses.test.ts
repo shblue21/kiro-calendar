@@ -4,6 +4,7 @@ import { NoticeError } from "../i18n/notice.ts";
 import { errorNotice } from "./api.ts";
 import { DeliverySession } from "./delivery.ts";
 import {
+  parseTimezoneResponse,
   parseSettingsResponse,
   parseItemsResponse,
   parseEventsResponse,
@@ -69,6 +70,7 @@ const event = {
 
 test("valid responses retain data, empty results and supported optional fields", () => {
   const pairs: [(value: unknown) => unknown, unknown][] = [
+    [parseTimezoneResponse, { timezone: "Asia/Seoul" }],
     [parseSettingsResponse, settings],
     [
       parseItemsResponse,
@@ -112,6 +114,8 @@ test("external event origins are optional but present conversation keys must be 
 
 test("malformed envelopes and consumed nested fields are rejected, never replaced or filtered", () => {
   const cases: [(value: unknown) => unknown, unknown][] = [
+    [parseTimezoneResponse, {}],
+    [parseTimezoneResponse, { timezone: "not/a-zone" }],
     [parseSettingsResponse, { ...settings, hook: null }],
     [
       parseSettingsResponse,
