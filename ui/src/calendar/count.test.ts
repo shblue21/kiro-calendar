@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { eventItems } from "../live/projection.ts";
 import type { CalendarEvent } from "../live/types.ts";
-import { countItems, countMonthlyItems } from "./count.ts";
+import { countItems, summarizeYear } from "./count.ts";
 import { civilDate } from "./dates.ts";
 
 const base = civilDate("2026-01-01");
@@ -41,9 +41,9 @@ test("cross-month event counts once in each affected month; another year is excl
       endDate: "2027-10-07",
     }),
   );
-  assert.equal(countMonthlyItems(items, base, 2026, 9), 1);
-  assert.equal(countMonthlyItems(items, base, 2026, 10), 1);
-  assert.equal(countMonthlyItems(items, base, 2026, 8), 0);
+  const { occupied, monthlyCounts } = summarizeYear(items, base, 2026);
+  assert.deepEqual(monthlyCounts, [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0]);
+  assert.deepEqual(occupied, new Set(["2026-10-31", "2026-11-01", "2026-11-02"]));
   assert.equal(countItems(items), 2);
   assert.equal(countItems(items.slice(0, 2)), 1);
 });

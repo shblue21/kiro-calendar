@@ -2,8 +2,12 @@ import type { CivilDate } from "./dates.ts";
 import { dateKey, dayOffset, monday, shift } from "./dates.ts";
 import type { CalendarView } from "./types.ts";
 
+function monthGridStart(date: CivilDate) {
+  return monday(date.with({ day: 1 }));
+}
+
 export function monthDates(date: CivilDate) {
-  const start = monday(date.with({ day: 1 }));
+  const start = monthGridStart(date);
   return Array.from({ length: 42 }, (_, day) => shift(start, day));
 }
 export function movePeriod(date: CivilDate, view: CalendarView, direction: number) {
@@ -27,7 +31,7 @@ export function calendarRange(
     first = date.with({ month: 1, day: 1 });
     end = first.add({ years: 1 });
   } else if (view === "month") {
-    first = layout === "list" ? date.with({ day: 1 }) : monthDates(date)[0];
+    first = layout === "list" ? date.with({ day: 1 }) : monthGridStart(date);
     end = layout === "list" ? first.add({ months: 1 }) : shift(first, 42);
   } else {
     first = monday(date);

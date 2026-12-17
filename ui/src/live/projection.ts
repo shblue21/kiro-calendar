@@ -86,6 +86,8 @@ export function calendarItems(
   showCrew: boolean,
   connections: readonly Connection[] = [],
 ): CalendarViewItem[] {
+  const rangeStart = dayBounds(dateKey(shift(base, range.first)), zone).startMs;
+  const rangeEnd = dayBounds(dateKey(shift(base, range.end)), zone).startMs;
   return records
     .filter((d) => !d.deletedAt && d.status !== "dismissed")
     .flatMap((d) => {
@@ -97,14 +99,17 @@ export function calendarItems(
           : d.externalRef || (local && !showCrew)
       )
         return [];
-      if (!Number.isFinite(Date.parse(d.start))) return [];
+      const start = Date.parse(d.start);
+      if (!Number.isFinite(start) || start >= rangeEnd) return [];
+      const end = eventEnd(d);
+      if (Date.parse(end) <= rangeStart) return [];
       return eventItems(
         {
           eventId: d.id,
           calendarId: proposed ? "drafts" : "default",
           title: d.title,
           start: d.start,
-          end: eventEnd(d),
+          end,
           allDay: false,
           startDate: "",
           endDate: "",

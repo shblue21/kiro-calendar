@@ -4,7 +4,7 @@ import type { Connection } from "./types.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { civilDate } from "../calendar/dates.ts";
-import { eventItems } from "./projection.ts";
+import { calendarItems, eventItems } from "./projection.ts";
 import type { CalendarEvent, CalendarItem } from "./types.ts";
 const base = civilDate("2030-01-07");
 const event: CalendarEvent = {
@@ -128,35 +128,49 @@ test("spring-forward and 25-hour cross-day intervals preserve elapsed time witho
   assert.equal(clipped[0].end, 1500);
 });
 
-test("proposal acceptance keeps display identity, local visibility never changes status", async () => {
-  const { calendarItems } = await import("./projection.ts");
-  const d: CalendarItem = {
-    id: "stable",
-    revision: 1,
-    title: "Local",
-    start: event.start,
-    end: event.end,
-    timezone: "Asia/Seoul",
-    status: "proposed",
-    reason: "",
-    source: "proactive",
-    destination: { connectionId: "crew", calendarId: "default" },
-    actions: ["edit", "accept", "dismiss"],
-    origin: { sessionKey: "dashboard:test", identitySource: "test" },
-  };
-  const proposed = calendarItems([d], base, { first: 0, end: 7 }, "Asia/Seoul", true);
+const draft: CalendarItem = {
+  id: "stable",
+  revision: 1,
+  title: "Local",
+  start: event.start,
+  end: event.end,
+  timezone: "Asia/Seoul",
+  status: "proposed",
+  reason: "",
+  source: "proactive",
+  destination: { connectionId: "crew", calendarId: "default" },
+  actions: ["edit", "accept", "dismiss"],
+  origin: { sessionKey: "dashboard:test", identitySource: "test" },
+};
+
+test("local records overlap a 25-hour day using exclusive end times", () => {
+  const rows = calendarItems(
+    [
+      { ...draft, start: "2026-11-01T03:00Z", end: "2026-11-01T04:00Z" },
+      { ...draft, start: "2026-11-01T03:30Z", end: null },
+      { ...draft, start: "2026-11-02T04:30Z", end: "2026-11-02T05:30Z" },
+      { ...draft, start: "2026-11-02T05:00Z", end: null },
+    ],
+    civilDate("2026-11-01"),
+    { first: 0, end: 1 },
+    "America/New_York",
+    true,
+  );
+  assert.deepEqual(rows.map(({ start, end }) => [start, end]), [
+    [0, 30],
+    [1470, 1500],
+  ]);
+});
+
+test("proposal acceptance keeps display identity, local visibility never changes status", () => {
+  const range = { first: 0, end: 7 };
+  const proposed = calendarItems([draft], base, range, "Asia/Seoul", true);
   const accepted = {
-    ...d,
+    ...draft,
     status: "confirmed" as const,
     destination: { connectionId: "crew", calendarId: "default" },
   };
-  const local = calendarItems(
-    [accepted],
-    base,
-    { first: 0, end: 7 },
-    "Asia/Seoul",
-    true,
-  );
+  const local = calendarItems([accepted], base, range, "Asia/Seoul", true);
   assert.deepEqual(
     local.map((i) => i.id),
     proposed.map((i) => i.id),
@@ -179,42 +193,37 @@ test("proposal acceptance keeps display identity, local visibility never changes
   );
   assert.ok(local.every((i) => i.storage === "local"));
   assert.ok(local.every((i) => statusLabel(i) === ""));
-  assert.ok(
-    calendarItems([d], base, { first: 0, end: 7 }, "Asia/Seoul", true).every(
-      (i) => statusLabel(i) === "Draft",
-    ),
-  );
+  assert.ok(proposed.every((i) => statusLabel(i) === "Draft"));
   assert.equal(
-    calendarItems([accepted], base, { first: 0, end: 7 }, "Asia/Seoul", false).length,
+    calendarItems([accepted], base, range, "Asia/Seoul", false).length,
     0,
   );
   assert.equal(
     calendarItems(
       [{ ...accepted, deletedAt: "now" }],
       base,
-      { first: 0, end: 7 },
+      range,
       "Asia/Seoul",
       true,
     ).length,
     0,
   );
   assert.equal(
-    calendarItems([d], base, { first: 0, end: 7 }, "Asia/Seoul", false).length,
+    calendarItems([draft], base, range, "Asia/Seoul", false).length,
     2,
   );
   assert.equal(
     calendarItems(
-      [{ ...d, status: "dismissed" }],
+      [{ ...draft, status: "dismissed" }],
       base,
-      { first: 0, end: 7 },
+      range,
       "Asia/Seoul",
       true,
     ).length,
     0,
   );
 });
-test("external delivery placeholders are not local events and disappear after provider confirmation", async () => {
-  const { calendarItems } = await import("./projection.ts");
+test("external delivery placeholders are not local events and disappear after provider confirmation", () => {
   const d: CalendarItem = {
     id: "pending",
     revision: 1,

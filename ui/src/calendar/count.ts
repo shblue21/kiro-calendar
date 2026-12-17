@@ -1,22 +1,24 @@
 import type { CivilDate } from "./dates.ts";
-import { shift } from "./dates.ts";
+import { dateKey, shift } from "./dates.ts";
 import type { CalendarViewItem } from "./types.ts";
 
 export function countItems(items: readonly CalendarViewItem[]): number {
   return new Set(items.map((item) => item.occurrenceKey)).size;
 }
 
-/** month is zero-based, for the twelve-month grid. An event spanning months counts once in each. */
-export function countMonthlyItems(
+/** An occurrence spanning months counts once in each month it touches. */
+export function summarizeYear(
   items: readonly CalendarViewItem[],
   base: CivilDate,
   year: number,
-  month: number,
-): number {
-  return countItems(
-    items.filter((item) => {
-      const day = shift(base, item.day);
-      return day.year === year && day.month === month + 1;
-    }),
-  );
+) {
+  const occupied = new Set<string>();
+  const months = Array.from({ length: 12 }, () => new Set<string>());
+  for (const item of items) {
+    const day = shift(base, item.day);
+    if (day.year !== year) continue;
+    occupied.add(dateKey(day));
+    months[day.month - 1].add(item.occurrenceKey);
+  }
+  return { occupied, monthlyCounts: months.map((month) => month.size) };
 }

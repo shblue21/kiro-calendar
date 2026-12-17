@@ -13,7 +13,12 @@ test("month navigation does not overflow from the 31st and crosses year", () => 
   assert.equal(base.dayOfWeek, 1);
   assert.equal(dateKey(shift(base, 7)), "2026-10-12");
   assert.equal(dateKey(selected), "2026-10-11");
-  assert.equal(monthDates(selected)[0].dayOfWeek, 1);
+  assert.equal(dateKey(monthDates(selected)[0]), "2026-09-28");
+  assert.deepEqual(calendarRange(selected, "month", base), { first: -7, end: 35 });
+  assert.deepEqual(calendarRange(selected, "month", base, "list"), {
+    first: -4,
+    end: 27,
+  });
   assert.deepEqual(calendarRange(selected, "week", base), {
     first: 0,
     end: 7,
