@@ -156,10 +156,13 @@ test("local records overlap a 25-hour day using exclusive end times", () => {
     "America/New_York",
     true,
   );
-  assert.deepEqual(rows.map(({ start, end }) => [start, end]), [
-    [0, 30],
-    [1470, 1500],
-  ]);
+  assert.deepEqual(
+    rows.map(({ start, end }) => [start, end]),
+    [
+      [0, 30],
+      [1470, 1500],
+    ],
+  );
 });
 
 test("proposal acceptance keeps display identity, local visibility never changes status", () => {
@@ -194,32 +197,16 @@ test("proposal acceptance keeps display identity, local visibility never changes
   assert.ok(local.every((i) => i.storage === "local"));
   assert.ok(local.every((i) => statusLabel(i) === ""));
   assert.ok(proposed.every((i) => statusLabel(i) === "Draft"));
+  assert.equal(calendarItems([accepted], base, range, "Asia/Seoul", false).length, 0);
   assert.equal(
-    calendarItems([accepted], base, range, "Asia/Seoul", false).length,
+    calendarItems([{ ...accepted, deletedAt: "now" }], base, range, "Asia/Seoul", true)
+      .length,
     0,
   );
+  assert.equal(calendarItems([draft], base, range, "Asia/Seoul", false).length, 2);
   assert.equal(
-    calendarItems(
-      [{ ...accepted, deletedAt: "now" }],
-      base,
-      range,
-      "Asia/Seoul",
-      true,
-    ).length,
-    0,
-  );
-  assert.equal(
-    calendarItems([draft], base, range, "Asia/Seoul", false).length,
-    2,
-  );
-  assert.equal(
-    calendarItems(
-      [{ ...draft, status: "dismissed" }],
-      base,
-      range,
-      "Asia/Seoul",
-      true,
-    ).length,
+    calendarItems([{ ...draft, status: "dismissed" }], base, range, "Asia/Seoul", true)
+      .length,
     0,
   );
 });
