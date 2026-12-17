@@ -21,6 +21,7 @@ export function ExternalSavePanel({
   onClose,
   onChanged,
   onEdit,
+  deleteDisabled,
   onDelete,
 }: {
   item: CalendarItem;
@@ -31,6 +32,7 @@ export function ExternalSavePanel({
   onClose: () => void;
   onChanged: () => Promise<void>;
   onEdit: (item: CalendarItem) => void;
+  deleteDisabled: boolean;
   onDelete: (item: CalendarItem) => Promise<void>;
 }) {
   const api = useRef(useAppApi()),
@@ -154,7 +156,7 @@ export function ExternalSavePanel({
             {can(current, "delete") && (
               <Btn
                 danger
-                disabled={busy}
+                disabled={busy || deleteDisabled}
                 onClick={() => void perform(() => session.run(() => onDelete(current)))}
               >
                 {t("common.deleteRequest")}

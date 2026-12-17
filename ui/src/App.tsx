@@ -111,7 +111,6 @@ function CalendarWorkspace({
     startImmediately?: boolean;
     seed?: EventSeed;
   } | null>(null);
-  const [undo, setUndo] = useState<CalendarItem | null>(null);
   const [jump, setJump] = useState<{
     id: string;
     serial: number;
@@ -119,13 +118,19 @@ function CalendarWorkspace({
   const [feedback, setFeedbackState] = useState<{
     notice: Notice;
     tone: "info" | "error";
+    undo?: CalendarItem;
   } | null>(null);
+  const undo = feedback?.undo;
   const setFeedback = useCallback(
     (value: Notice | null, tone: "info" | "error" = "info") => {
       setFeedbackState(value ? { notice: value, tone } : null);
     },
     [],
   );
+
+  const trashInFlight = useRef(false);
+  const [trashBusy, setTrashBusy] = useState(false);
+
   const range = calendarRange(focusDate, view, weekStart, layout);
   const first = shift(weekStart, range.first),
     last = shift(weekStart, range.end);
@@ -219,24 +224,37 @@ function CalendarWorkspace({
     } else setEditor(null);
     await changed();
   }
-  async function remove(item: CalendarItem) {
-    const result = parseItemResponse(
-      await api.current.post(`${base}/calendar/items/${item.id}/delete`, {
-        revision: item.revision,
-      }),
-    );
-    setUndo(result.item);
-    setFeedback(notice("common.eventDeleted"));
-    setEditor((current) => (current?.key === editor?.key ? null : current));
-    await changed();
+  async function changeTrash(item: CalendarItem, action: "delete" | "restore") {
+    // Block a second click before React renders the disabled buttons.
+    if (trashInFlight.current) return;
+    trashInFlight.current = true;
+    setTrashBusy(true);
+    try {
+      const result = parseItemResponse(
+        await api.current.post(`${base}/calendar/items/${item.id}/${action}`, {
+          revision: item.revision,
+        }),
+      );
+      if (action === "delete") {
+        setFeedbackState({
+          notice: notice("common.eventDeleted"),
+          tone: "info",
+          undo: result.item,
+        });
+        setEditor((current) => (current?.key === editor?.key ? null : current));
+      } else {
+        setFeedback(notice("common.eventRestored"));
+      }
+      await changed();
+    } finally {
+      trashInFlight.current = false;
+      setTrashBusy(false);
+    }
   }
-  async function restore(item: CalendarItem) {
-    await api.current.post(`${base}/calendar/items/${item.id}/restore`, {
-      revision: item.revision,
-    });
-    setUndo(null);
-    setFeedback(notice("common.eventRestored"));
-    await changed();
+  function restore(item: CalendarItem) {
+    void changeTrash(item, "restore").catch((e) =>
+      setFeedback(errorNotice(e), "error"),
+    );
   }
   function origin(key?: string) {
     if (key?.startsWith("dashboard:"))
@@ -275,8 +293,11 @@ function CalendarWorkspace({
         {draft && can(draft, "delete") && (
           <Btn
             danger
+            disabled={trashBusy}
             onClick={() =>
-              void remove(draft).catch((e) => setFeedback(errorNotice(e), "error"))
+              void changeTrash(draft, "delete").catch((e) =>
+                setFeedback(errorNotice(e), "error"),
+              )
             }
           >
             {t("common.delete")}
@@ -349,11 +370,7 @@ function CalendarWorkspace({
           {feedback.tone === "error" && <AlertCircle size={16} aria-hidden="true" />}
           {renderNotice(feedback.notice)}
           {undo && (
-            <Btn
-              onClick={() =>
-                void restore(undo).catch((e) => setFeedback(errorNotice(e), "error"))
-              }
-            >
+            <Btn disabled={trashBusy} onClick={() => restore(undo)}>
               {t("common.undo")}
             </Btn>
           )}
@@ -453,6 +470,7 @@ function CalendarWorkspace({
           <EventTrash
             items={records.filter((d) => !!d.deletedAt)}
             loadFailed={!!recordError}
+            busy={trashBusy}
             onRestore={restore}
           />
         </WorkspacePage>
@@ -481,7 +499,8 @@ function CalendarWorkspace({
             onClose={() => setEditor(null)}
             onChanged={changed}
             onEdit={edit}
-            onDelete={remove}
+            deleteDisabled={trashBusy}
+            onDelete={(item) => changeTrash(item, "delete")}
           />
         ) : editor.item.status === "proposed" ? (
           <ProposalEditor
