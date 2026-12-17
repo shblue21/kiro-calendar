@@ -19,13 +19,11 @@ def stamp():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def payload(fields):
-    value = event_payload(fields)
-    if value["timezone"] != system_timezone():
+def require_current_timezone(zone):
+    if zone != system_timezone():
         raise CalendarError(
             "timezone_changed", "시스템 시간대가 변경되었습니다. 화면을 새로고침하세요."
         )
-    return value
 
 
 def request_id(value):
@@ -52,7 +50,10 @@ class EventService:
         A request ID identifies a save operation, not equal event content or a
         host turn. Its receipt lives on the affected item and survives edits.
         """
-        value = payload(fields)
+        value = event_payload(fields)
+        # Conversation saves check the host timezone only after replay lookup.
+        if origin is None:
+            require_current_timezone(value["timezone"])
         target = self.validate_target(fields.get("destination"))
         receipt = request_id(fields.get("requestId"))
         command = {"payload": value, "destination": target}
@@ -88,6 +89,9 @@ class EventService:
                         "같은 저장 요청의 내용이나 대상이 변경되었습니다.",
                     )
                 return previous, True
+
+            if origin is not None:
+                require_current_timezone(value["timezone"])
 
             if draft_id is not None:
                 item = self.repository.get_item(draft_id)
@@ -141,7 +145,8 @@ class EventService:
             return item, False
 
     def edit(self, key, fields):
-        value = payload(fields)
+        value = event_payload(fields)
+        require_current_timezone(value["timezone"])
         # Provider access checks happen outside the record lock.
         target = fields.get("destination")
         snapshot = self.repository.get_item(key)

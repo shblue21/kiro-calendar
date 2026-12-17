@@ -11,6 +11,8 @@ from tests.support import use_timezone, TEST_TIMEZONE, local_time, Services, loa
 ConversationSchedule = load("conversation_schedule").ConversationSchedule
 CalendarError = load("calendar_domain").CalendarError
 DraftError = load("domain").DraftError
+StorageUnavailable = load("domain").StorageUnavailable
+event_service = load("event_service")
 host = load("host")
 mcp = load("mcp_server")
 hook = load("proposal_hook")
@@ -57,6 +59,37 @@ class ConversationScheduleTest(unittest.TestCase):
         self.assertEqual(saved["item"]["origin"], CALLER)
         self.assertEqual(saved["item"]["status"], "confirmed")
         self.assertNotIn("delivery", saved["item"])
+
+    def test_timezone_change_blocks_new_registration_but_not_replay(self):
+        fields = self.fields()
+        saved = self.schedule.register(fields, CALLER)
+        new_request = self.fields()
+        with patch.object(
+            event_service, "system_timezone", return_value="America/New_York"
+        ):
+            replay = self.schedule.register(fields, CALLER)
+            self.assertTrue(replay["replayed"])
+            self.assertEqual(replay["item"], saved["item"])
+            with self.assertRaises(CalendarError) as conflict:
+                self.schedule.register({**fields, "title": "다른 내용"}, CALLER)
+            self.assertEqual(conflict.exception.code, "request_conflict")
+            with self.assertRaises(CalendarError) as changed:
+                self.schedule.register(new_request, CALLER)
+            self.assertEqual(changed.exception.code, "timezone_changed")
+        self.assertEqual(self.services.repository.items(), [saved["item"]])
+
+    def test_draft_acceptance_replay_succeeds_when_timezone_is_unavailable(self):
+        draft, _ = self.services.drafts.create(FIELDS, CALLER)
+        fields = self.fields(draftId=draft["id"], revision=draft["revision"])
+        saved = self.schedule.register(fields, CALLER)
+        with patch.object(
+            event_service,
+            "system_timezone",
+            side_effect=StorageUnavailable("Timezone unavailable"),
+        ):
+            replay = self.schedule.register(fields, CALLER)
+        self.assertTrue(replay["replayed"])
+        self.assertEqual(replay["item"], saved["item"])
 
     def test_same_request_concurrency_and_replay_after_edit_and_delete(self):
         fields = self.fields()
