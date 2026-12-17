@@ -1,4 +1,4 @@
-import type { EventTimes } from "../calendar/creation";
+import type { EventSeed, EventTimes } from "../calendar/creation";
 import { useAppApi, useAppInfo } from "@kirocrew/app-sdk";
 import { useState } from "react";
 import type { CivilDate } from "../calendar/dates.ts";
@@ -21,13 +21,38 @@ type Targeted = Common & {
   connections: Connection[];
   defaultDestination: Destination;
 };
+export type EventEditorState =
+  | { kind: "new"; seed: EventSeed }
+  | { kind: "proposal"; item: CalendarItem }
+  | { kind: "edit"; item: CalendarItem };
+
+export function EventEditor({
+  editor,
+  ...props
+}: Targeted & { editor: EventEditorState }) {
+  switch (editor.kind) {
+    case "new":
+      return (
+        <NewEventEditor
+          {...props}
+          date={editor.seed.date}
+          initialTimes={editor.seed.times}
+        />
+      );
+    case "proposal":
+      return <ProposalEditor {...props} item={editor.item} />;
+    case "edit":
+      return <ConfirmedEventEditor {...props} item={editor.item} />;
+  }
+}
+
 function saveLabel(target: Destination, connections: Connection[], localLabel: string) {
   const connection = connections.find((c) => c.id === target.connectionId);
   return target.connectionId === "crew"
     ? localLabel
     : confirmationAction(connection?.confirmation, connection?.provider);
 }
-export function NewEventEditor(props: Targeted & { initialTimes?: EventTimes }) {
+function NewEventEditor(props: Targeted & { initialTimes?: EventTimes }) {
   const api = useAppApi(),
     { name } = useAppInfo();
   const [target, setTarget] = useState(props.defaultDestination),
@@ -60,7 +85,7 @@ export function NewEventEditor(props: Targeted & { initialTimes?: EventTimes }) 
     </EventForm>
   );
 }
-export function ProposalEditor(
+function ProposalEditor(
   props: Targeted & {
     item: CalendarItem;
   },
@@ -121,7 +146,7 @@ export function ProposalEditor(
     </EventForm>
   );
 }
-export function ConfirmedEventEditor(
+function ConfirmedEventEditor(
   props: Common & {
     item: CalendarItem;
     connections: Connection[];

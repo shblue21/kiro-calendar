@@ -97,21 +97,24 @@ export function EventForm({
     [error, setError] = useState<Notice | null>(null),
     [leave, setLeave] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
+  const submitting = useRef(false);
   const dirty = targetChanged || JSON.stringify(values) !== JSON.stringify(initial);
   useEffect(() => {
     dialog.current?.showModal();
     return () => dialog.current?.close();
   }, []);
-  const close = () => {
-    if (busy) return;
-    if (dirty) setLeave(true);
+  const close = (discard = false) => {
+    if (submitting.current) return;
+    if (dirty && !discard) setLeave(true);
     else onClose();
   };
   function set(field: "title" | "notes", value: string) {
     setValues((v) => ({ ...v, [field]: value }));
   }
   async function perform(action: (fields: EventFields) => Promise<void>) {
-    if (busy) return;
+    // Block repeated submissions before React disables the form.
+    if (submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -135,6 +138,7 @@ export function EventForm({
     } catch (e) {
       setError(errorNotice(e));
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
@@ -163,7 +167,7 @@ export function EventForm({
             disabled={busy}
             type="button"
             aria-label={t("common.closeEditor")}
-            onClick={close}
+            onClick={() => close()}
           >
             ×
           </Btn>
@@ -212,7 +216,7 @@ export function EventForm({
               <Btn type="button" disabled={busy} onClick={() => setLeave(false)}>
                 {t("common.keepEditing")}
               </Btn>
-              <Btn type="button" danger disabled={busy} onClick={onClose}>
+              <Btn type="button" danger disabled={busy} onClick={() => close(true)}>
                 {t("common.discardAndClose")}
               </Btn>
             </div>
@@ -220,7 +224,7 @@ export function EventForm({
           {error && <InlineError>{renderNotice(error)}</InlineError>}
         </div>
         <footer className="cc-editor-footer">
-          <Btn type="button" disabled={busy} onClick={close}>
+          <Btn type="button" disabled={busy} onClick={() => close()}>
             {t("common.cancel")}
           </Btn>
           <div>

@@ -20,11 +20,7 @@ import { useCalendarData } from "./live/useCalendarData";
 import { CalendarConnections } from "./live/CalendarConnections";
 import { CalendarPreferences } from "./live/CalendarPreferences";
 import { DraftList } from "./live/DraftList";
-import {
-  ConfirmedEventEditor,
-  NewEventEditor,
-  ProposalEditor,
-} from "./live/EventEditors";
+import { EventEditor, type EventEditorState } from "./live/EventEditors";
 import { ActivityPage } from "./live/ActivityPage";
 import { ExternalSavePanel } from "./live/ExternalSavePanel";
 import { calendarItems, eventItems } from "./live/projection";
@@ -33,6 +29,11 @@ import { can } from "./live/types";
 import { AlertCircle, Plus, RotateCcw, Settings2 } from "./platform/kiro/icons";
 import { ProposalSettings } from "./settings/ProposalSettings";
 import styles from "./styles.css?inline";
+type EditorState = { key: string } & (
+  | EventEditorState
+  | { kind: "delivery"; item: CalendarItem; startImmediately: boolean }
+);
+
 export default function CalendarApp() {
   useLocale();
   const api = useRef(useAppApi()),
@@ -103,13 +104,7 @@ function CalendarWorkspace({
         ? "proposals"
         : "calendar",
   );
-  const [editor, setEditor] = useState<{
-    key: string;
-    item: CalendarItem | null;
-    mode: "content" | "delivery";
-    startImmediately?: boolean;
-    seed?: EventSeed;
-  } | null>(null);
+  const [editor, setEditor] = useState<EditorState | null>(null);
   const [jump, setJump] = useState<{
     id: string;
     serial: number;
@@ -189,22 +184,33 @@ function CalendarWorkspace({
     day: dayOffset(wallClock.slice(0, 10), weekStart),
     instant: clock.toISOString(),
   };
-  function edit(draft: CalendarItem | null, seed?: EventSeed) {
-    if (draft && !can(draft, "edit")) {
-      openDelivery(draft);
-      return;
-    }
-    if ((!draft || can(draft, "accept")) && !preferencesReady) {
+  function create(seed: EventSeed = { date: focusDate }) {
+    if (!preferencesReady) {
       setFeedback(notice("editor.destinationLoading"));
       return;
     }
-    setEditor({ key: crypto.randomUUID(), item: draft, mode: "content", seed });
+    setEditor({ key: crypto.randomUUID(), kind: "new", seed });
+  }
+  function edit(item: CalendarItem) {
+    if (!can(item, "edit")) {
+      openDelivery(item);
+      return;
+    }
+    if (can(item, "accept") && !preferencesReady) {
+      setFeedback(notice("editor.destinationLoading"));
+      return;
+    }
+    setEditor({
+      key: crypto.randomUUID(),
+      kind: item.status === "proposed" ? "proposal" : "edit",
+      item,
+    });
   }
   function openDelivery(item: CalendarItem, startImmediately = false) {
     setEditor({
       key: crypto.randomUUID(),
       item,
-      mode: "delivery",
+      kind: "delivery",
       startImmediately,
     });
   }
@@ -218,7 +224,7 @@ function CalendarWorkspace({
     edit(draft);
   }
   async function saved(item: CalendarItem) {
-    if (item.status === "confirmed" && item.destination?.connectionId !== "crew") {
+    if (item.status === "confirmed" && item.destination.connectionId !== "crew") {
       openDelivery(item, true);
     } else setEditor(null);
     await changed();
@@ -325,7 +331,7 @@ function CalendarWorkspace({
                 </Btn>
               </ControlCell>
               <ControlCell>
-                <Btn disabled={!preferencesReady} onClick={() => edit(null)}>
+                <Btn disabled={!preferencesReady} onClick={() => create()}>
                   <Plus size={15} />
                   {t("common.addEvent")}
                 </Btn>
@@ -402,7 +408,7 @@ function CalendarWorkspace({
           jump={jump}
           status={loading ? "loading" : "ready"}
           onReload={() => void refresh()}
-          onAdd={(seed) => edit(null, seed)}
+          onAdd={create}
           eventActions={actions}
           loadError={
             (recordError || eventError || connectionError) && (
@@ -456,19 +462,7 @@ function CalendarWorkspace({
         />
       )}
       {editor &&
-        (!editor.item ? (
-          <NewEventEditor
-            refreshTimezone={refreshTimezone}
-            key={editor.key}
-            date={editor.seed?.date ?? focusDate}
-            initialTimes={editor.seed?.times}
-            timezone={timezone}
-            connections={connections}
-            defaultDestination={preferences.defaultDestination}
-            onClose={() => setEditor(null)}
-            onSaved={saved}
-          />
-        ) : editor.mode === "delivery" ? (
+        (editor.kind === "delivery" ? (
           <ExternalSavePanel
             connections={connections}
             refreshTimezone={refreshTimezone}
@@ -482,26 +476,15 @@ function CalendarWorkspace({
             deleteDisabled={trashBusy}
             onDelete={(item) => changeTrash(item, "delete")}
           />
-        ) : editor.item.status === "proposed" ? (
-          <ProposalEditor
+        ) : (
+          <EventEditor
+            editor={editor}
             refreshTimezone={refreshTimezone}
             key={editor.key}
-            item={editor.item}
             date={focusDate}
             timezone={timezone}
             connections={connections}
             defaultDestination={preferences.defaultDestination}
-            onClose={() => setEditor(null)}
-            onSaved={saved}
-          />
-        ) : (
-          <ConfirmedEventEditor
-            refreshTimezone={refreshTimezone}
-            key={editor.key}
-            item={editor.item}
-            date={focusDate}
-            timezone={timezone}
-            connections={connections}
             onClose={() => setEditor(null)}
             onSaved={saved}
           />
