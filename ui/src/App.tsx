@@ -270,10 +270,12 @@ function CalendarWorkspace({
   }
   async function dismiss(draft: CalendarItem) {
     try {
-      await api.current.post(`${base}/calendar/items/${draft.id}/dismiss`, {
-        revision: draft.revision,
-      });
-      await loadRecords();
+      const result = parseItemResponse(
+        await api.current.post(`${base}/calendar/items/${draft.id}/dismiss`, {
+          revision: draft.revision,
+        }),
+      );
+      await recordChanged(result.item);
     } catch (error) {
       setFeedback(errorNotice(error), "error");
     }

@@ -30,7 +30,7 @@ export function ExternalSavePanel({
   refreshTimezone: () => Promise<string>;
   startImmediately?: boolean;
   onClose: () => void;
-  onChanged: () => Promise<void>;
+  onChanged: (item: CalendarItem) => Promise<void>;
   onEdit: (item: CalendarItem) => void;
   deleteDisabled: boolean;
   onDelete: (item: CalendarItem) => Promise<void>;
@@ -74,7 +74,7 @@ export function ExternalSavePanel({
     const before = session.state.item;
     await action();
     if (JSON.stringify(before) !== JSON.stringify(session.state.item))
-      await onChanged();
+      await onChanged(session.state.item);
   }
   useEffect(() => {
     if (!started.current) {

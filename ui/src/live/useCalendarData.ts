@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Notice } from "../i18n/notice.ts";
 import { notice } from "../i18n/notice.ts";
 import { collectionNotice, errorNotice } from "./api";
+import { applySavedItem } from "./records";
 import {
   parseItemsResponse,
   parseConnectionsResponse,
@@ -229,13 +230,20 @@ export function useCalendarData(
     }
     void loadEvents();
   }, [loadEvents, eventRefresh, waitingForSources]);
-  const deliveryChanged = useCallback(() => {
-    eventRefreshPending.current = true;
-    return loadRecords();
-  }, [loadRecords]);
+  const deliveryChanged = useCallback(
+    (item: CalendarItem) => {
+      if (item.delivery || item.externalRef)
+        setRecords((current) => applySavedItem(current, item));
+      eventRefreshPending.current = true;
+      return loadRecords();
+    },
+    [loadRecords],
+  );
   function recordChanged(item: CalendarItem) {
     // A replay can return an item already linked to an external event.
-    return item.externalRef ? deliveryChanged() : loadRecords();
+    if (item.externalRef) return deliveryChanged(item);
+    setRecords((current) => applySavedItem(current, item));
+    return loadRecords();
   }
   return {
     records,
