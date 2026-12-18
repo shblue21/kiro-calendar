@@ -45,7 +45,7 @@ test("late responses cannot undo a deletion or a restore", () => {
   assert.equal(applySavedItem(restored, deleted), restored);
 });
 
-test("delivery start and confirmation update permissions without a revision bump", () => {
+function deliveryItems() {
   const destination = { connectionId: "apple-local", calendarId: "work" };
   const pending: CalendarItem = {
     ...item,
@@ -73,13 +73,18 @@ test("delivery start and confirmation update permissions without a revision bump
     delivery: { ...operation, state: "awaiting_confirmation" },
     actions: ["reconcile"],
   };
+  return { pending, operation, awaiting };
+}
+
+test("delivery start and confirmation update permissions without a revision bump", () => {
+  const { pending, operation, awaiting } = deliveryItems();
   const started = applySavedItem([pending], awaiting);
   assert.deepEqual(started, [awaiting]);
   assert.equal(applySavedItem(started, pending), started);
   const confirmed: CalendarItem = {
     ...awaiting,
     delivery: { ...operation, state: "confirmed" },
-    externalRef: { ...destination, eventId: "remote" },
+    externalRef: { ...pending.destination, eventId: "remote" },
   };
   const records = applySavedItem(started, confirmed);
   assert.deepEqual(records, [confirmed]);
@@ -87,4 +92,73 @@ test("delivery start and confirmation update permissions without a revision bump
   assert.equal(applySavedItem(records, awaiting), records);
   assert.equal(applySavedItem(records, pending), records);
   assert.equal(applySavedItem(records, confirmed), records);
+  assert.equal(applySavedItem(records, awaiting, confirmed), records);
+});
+
+test("delivery changes update actions when the list still matches the panel", () => {
+  const { pending, operation, awaiting } = deliveryItems();
+  const prepared: CalendarItem = {
+    ...pending,
+    delivery: { ...operation, state: "prepared" },
+  };
+  const started = applySavedItem([prepared], awaiting, structuredClone(prepared));
+  assert.deepEqual(started, [awaiting]);
+  const cancelled: CalendarItem = {
+    ...pending,
+    delivery: { ...operation, state: "cancelled" },
+  };
+  const stopped = applySavedItem(started, cancelled, awaiting);
+  assert.deepEqual(stopped, [cancelled]);
+  const retry: CalendarItem = {
+    ...awaiting,
+    delivery: { ...operation, id: "retry", state: "awaiting_confirmation" },
+  };
+  const retried = applySavedItem(stopped, retry, cancelled);
+  assert.deepEqual(retried, [retry]);
+  assert.equal(applySavedItem(retried, cancelled, awaiting), retried);
+});
+
+test("cancellation still applies after a refresh changes only the operation timestamp", () => {
+  const { pending, operation, awaiting } = deliveryItems();
+  const waiting = { ...operation, state: "awaiting_confirmation" as const };
+  const before = { ...waiting, updatedAt: "2026-12-18T09:00:00Z" };
+  const refreshed = { ...waiting, updatedAt: "2026-12-18T09:01:00Z" };
+  const cancelled: CalendarItem = {
+    ...pending,
+    delivery: { ...operation, state: "cancelled" },
+  };
+  const records = applySavedItem([{ ...awaiting, delivery: refreshed }], cancelled, {
+    ...awaiting,
+    delivery: before,
+  });
+  assert.deepEqual(records, [cancelled]);
+});
+
+test("failure still applies when the list observed the intermediate waiting state", () => {
+  const { pending, operation, awaiting } = deliveryItems();
+  const prepared: CalendarItem = {
+    ...pending,
+    delivery: { ...operation, state: "prepared" },
+  };
+  const failed: CalendarItem = {
+    ...pending,
+    delivery: { ...operation, state: "failed" },
+  };
+  assert.deepEqual(applySavedItem([awaiting], failed, prepared), [failed]);
+});
+
+test("an unknown outcome ignores late waiting responses but accepts cancellation or failure", () => {
+  const { pending, operation, awaiting } = deliveryItems();
+  const unknown: CalendarItem = {
+    ...awaiting,
+    delivery: { ...operation, state: "unknown" },
+  };
+  const records = applySavedItem([awaiting], unknown, awaiting);
+  assert.deepEqual(records, [unknown]);
+  assert.equal(applySavedItem(records, awaiting, pending), records);
+  assert.equal(applySavedItem(records, awaiting), records);
+  for (const state of ["cancelled", "failed"] as const) {
+    const result = { ...pending, delivery: { ...operation, state } };
+    assert.deepEqual(applySavedItem(records, result, awaiting), [result]);
+  }
 });

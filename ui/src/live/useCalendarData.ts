@@ -246,9 +246,8 @@ export function useCalendarData(
     void loadEvents();
   }, [loadEvents, eventRefresh, waitingForSources]);
   const deliveryChanged = useCallback(
-    (item: CalendarItem) => {
-      if (item.delivery || item.externalRef)
-        setRecords((current) => applySavedItem(current, item));
+    (item: CalendarItem, before?: CalendarItem) => {
+      setRecords((current) => applySavedItem(current, item, before));
       eventRefreshPending.current = true;
       return loadRecords();
     },
