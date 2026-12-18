@@ -45,7 +45,8 @@ type Props = {
     id: string;
     serial: number;
   };
-  status: "loading" | "ready";
+  status: "loading" | "partial" | "ready";
+  refreshing: boolean;
   onAdd: (seed?: EventSeed) => void;
 };
 export function CalendarPage({
@@ -65,6 +66,7 @@ export function CalendarPage({
   offset,
   jump,
   status,
+  refreshing,
   onAdd,
 }: Props) {
   const [query, setQuery] = useState("");
@@ -102,7 +104,11 @@ export function CalendarPage({
     day: item.day - gridFirst,
   }));
   const selected = canonicalItems.find((item) => item.id === selectedId);
-  const filteredOut = periodItems.length > 0 && items.length === 0;
+  const filteredOut =
+    status === "ready" && periodItems.length > 0 && items.length === 0;
+  const showLoadingPanel =
+    !items.length &&
+    (status === "loading" || (status === "partial" && effectiveLayout === "list"));
   const rangeLabel =
     view === "day"
       ? formatDate(focusDate, {
@@ -196,17 +202,28 @@ export function CalendarPage({
                   onChange={(e) => setQuery(e.target.value)}
                 />
               }
-              meta={t("calendar.eventCount", { count: countItems(canonicalItems) })}
+              meta={
+                status !== "ready"
+                  ? t("common.loading")
+                  : loadError && !canonicalItems.length
+                    ? null
+                    : t("calendar.eventCount", { count: countItems(canonicalItems) })
+              }
               action={<Btn onClick={closeSearch}>{t("common.close")}</Btn>}
             />
           </div>
         )}
         {loadError}
+        {status === "partial" && effectiveLayout === "calendar" && (
+          <div className="cc-page-section-note" role="status">
+            {t("common.loadingEvents")}
+          </div>
+        )}
         <div
           className={`cc-workspace ${selected ? "cc-has-detail" : ""} ${contentWidth >= VIEW_LAYOUT.dockDetailAbovePx ? "cc-detail-docked" : "cc-detail-overlay"}`}
         >
           <section className="cc-main" aria-label={t("common.calendarGrid")}>
-            {status === "loading" ? (
+            {showLoadingPanel ? (
               <div className="cc-state-panel" role="status">
                 <h3>{t("common.loadingEvents")}</h3>
                 <p>{t("calendar.loadingDescription")}</p>
@@ -244,13 +261,15 @@ export function CalendarPage({
                 <div className="cc-empty-icon">
                   <CalendarDays size={32} />
                 </div>
-                <h3>
-                  {filteredOut
-                    ? t("calendar.noMatches")
-                    : suppliedItems.length === 0
-                      ? t("calendar.empty")
-                      : t("calendar.periodEmpty")}
-                </h3>
+                {!loadError && (
+                  <h3>
+                    {filteredOut
+                      ? t("calendar.noMatches")
+                      : suppliedItems.length === 0
+                        ? t("calendar.empty")
+                        : t("calendar.periodEmpty")}
+                  </h3>
+                )}
                 <p>
                   {filteredOut
                     ? t("calendar.filtersHint")
@@ -273,7 +292,9 @@ export function CalendarPage({
                     : t("common.addEvent")}
                   <ArrowUpRight size={14} />
                 </Btn>
-                <Btn onClick={onReload}>{t("common.reload")}</Btn>
+                <Btn disabled={refreshing} onClick={onReload}>
+                  {t("common.reload")}
+                </Btn>
               </div>
             ) : effectiveLayout === "calendar" ? (
               <TimeGrid

@@ -8,18 +8,27 @@ import { EventTrash } from "./EventTrash";
 import type { CalendarItem } from "./types";
 
 export function ActivityPage({
+  loading,
   records,
   error,
   trashBusy,
   onOpenDelivery,
   onRestore,
 }: {
+  loading: boolean;
   records: readonly CalendarItem[];
   error: Notice | null;
   trashBusy: boolean;
   onOpenDelivery: (item: CalendarItem) => void;
   onRestore: (item: CalendarItem) => void;
 }) {
+  if (loading)
+    return (
+      <WorkspacePage label={t("navigation.activity")}>
+        <p role="status">{t("common.loadingEvents")}</p>
+      </WorkspacePage>
+    );
+
   const externalItems = records.filter(
     (item) =>
       item.status === "confirmed" &&

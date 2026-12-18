@@ -138,13 +138,16 @@ function CalendarWorkspace({
     records,
     events,
     connections,
+    connectionsLoading,
+    externalLoading,
     recordError,
     eventError,
     connectionError,
-    loading,
+    recordsLoading,
     refreshing,
     preferences,
     preferencesReady,
+    preferencesLoading,
     loadRecords,
     loadConnection,
     loadPreferences,
@@ -157,16 +160,10 @@ function CalendarWorkspace({
     const timer = window.setInterval(() => setClock(new Date()), 60000);
     return () => window.clearInterval(timer);
   }, []);
+  const showCrew = !preferencesLoading && preferences.showCrew;
   const items = useMemo(
     () => [
-      ...calendarItems(
-        records,
-        weekStart,
-        range,
-        timezone,
-        preferences.showCrew,
-        connections,
-      ),
+      ...calendarItems(records, weekStart, range, timezone, showCrew, connections),
       ...events.flatMap((e) => eventItems(e, weekStart, range, timezone)),
     ],
     [
@@ -176,7 +173,7 @@ function CalendarWorkspace({
       range.first,
       range.end,
       timezone,
-      preferences.showCrew,
+      showCrew,
       connections,
       language,
     ],
@@ -317,6 +314,15 @@ function CalendarWorkspace({
     );
   }
   const visibleDrafts = records.filter((d) => d.status === "proposed" && !d.deletedAt);
+  const draftCount =
+    recordsLoading || (recordError && !visibleDrafts.length)
+      ? undefined
+      : visibleDrafts.length;
+  const calendarStatus = recordsLoading
+    ? "loading"
+    : preferencesLoading || externalLoading
+      ? "partial"
+      : "ready";
   return (
     <div className="cc-calendar">
       <style>{styles}</style>
@@ -366,7 +372,7 @@ function CalendarWorkspace({
             {
               key: "proposals",
               label: t("navigation.proposals"),
-              count: visibleDrafts.length,
+              count: draftCount,
             },
             { key: "activity", label: t("navigation.activity") },
           ]}
@@ -411,7 +417,8 @@ function CalendarWorkspace({
           onFocusDate={setFocusDate}
           offset={offset}
           jump={jump}
-          status={loading ? "loading" : "ready"}
+          status={calendarStatus}
+          refreshing={refreshing}
           onReload={refresh}
           onAdd={create}
           eventActions={actions}
@@ -423,7 +430,9 @@ function CalendarWorkspace({
                   .map(renderNotice)
                   .filter(Boolean)
                   .join(" ")}
-                <Btn onClick={refresh}>{t("common.checkAgain")}</Btn>
+                <Btn disabled={refreshing} onClick={refresh}>
+                  {t("common.checkAgain")}
+                </Btn>
               </div>
             )
           }
@@ -439,6 +448,7 @@ function CalendarWorkspace({
           />
         )}
         <CalendarConnections
+          loading={connectionsLoading}
           connections={connections}
           error={connectionError}
           onRefresh={loadConnection}
@@ -447,6 +457,7 @@ function CalendarWorkspace({
       {page === "proposals" && (
         <WorkspacePage label={t("navigation.proposals")}>
           <DraftList
+            loading={recordsLoading}
             drafts={visibleDrafts}
             timezone={timezone}
             error={recordError}
@@ -459,6 +470,7 @@ function CalendarWorkspace({
       )}
       {page === "activity" && (
         <ActivityPage
+          loading={recordsLoading}
           records={records}
           error={recordError}
           trashBusy={trashBusy}

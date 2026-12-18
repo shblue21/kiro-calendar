@@ -9,6 +9,7 @@ import type { CalendarItem } from "./types";
 import { can } from "./types";
 /** Presentational list. Requests, navigation and refresh coordination stay in App. */
 export function DraftList({
+  loading,
   drafts,
   timezone,
   error,
@@ -17,6 +18,7 @@ export function DraftList({
   onDismiss,
   onOrigin,
 }: {
+  loading: boolean;
   drafts: readonly CalendarItem[];
   timezone: string;
   error: Notice | null;
@@ -28,10 +30,15 @@ export function DraftList({
   return (
     <Section
       title={t("common.eventDrafts")}
-      actions={<Btn onClick={onRefresh}>{t("common.refreshDrafts")}</Btn>}
+      actions={
+        <Btn disabled={loading} onClick={onRefresh}>
+          {t("common.refreshDrafts")}
+        </Btn>
+      }
     >
       {error && <InlineError>{renderNotice(error)}</InlineError>}
-      {!error && !drafts.length && (
+      {loading && <p role="status">{t("common.loadingEvents")}</p>}
+      {!loading && !error && !drafts.length && (
         <>
           <p>{t("common.noDraftsToReview")}</p>
           <p className="cc-page-section-note">{t("drafts.emptyHint")}</p>

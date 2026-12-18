@@ -13,10 +13,12 @@ import { errorNotice } from "./api";
 import type { Connection } from "./types";
 
 export function CalendarConnections({
+  loading,
   connections,
   error,
   onRefresh,
 }: {
+  loading: boolean;
   connections: Connection[];
   error: Notice | null;
   onRefresh: () => Promise<void>;
@@ -25,9 +27,12 @@ export function CalendarConnections({
     <Section
       title={t("common.externalCalendarConnections")}
       actions={
-        <Btn onClick={() => void onRefresh()}>{t("common.refreshConnections")}</Btn>
+        <Btn disabled={loading} onClick={() => void onRefresh()}>
+          {t("common.refreshConnections")}
+        </Btn>
       }
     >
+      {loading && <p role="status">{t("common.loading")}</p>}
       {error && <InlineError>{renderNotice(error)}</InlineError>}
       {connections.map((connection) => (
         <ConnectionCard
@@ -36,7 +41,7 @@ export function CalendarConnections({
           onRefresh={onRefresh}
         />
       ))}
-      {!connections.length && !error && <p>{t("connections.empty")}</p>}
+      {!loading && !connections.length && !error && <p>{t("connections.empty")}</p>}
     </Section>
   );
 }

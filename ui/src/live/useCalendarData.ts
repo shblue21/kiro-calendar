@@ -20,6 +20,13 @@ import {
 
 type RefreshSource = "timezone" | "records" | "connection" | "preferences";
 type RefreshPhase = "idle" | "sources" | "events";
+type PreferenceStatus = "loading" | "ready" | "error";
+type EventResult = {
+  key: string;
+  events: readonly CalendarEvent[];
+  error: Notice | null;
+};
+const EMPTY_EVENTS: readonly CalendarEvent[] = [];
 
 function externalLinks(items: readonly CalendarItem[]) {
   const links = new Set<string>();
@@ -42,12 +49,11 @@ export function useCalendarData(
     { name } = useAppInfo();
   const base = `/api/apps/${name}`;
   const [records, setRecords] = useState<CalendarItem[]>([]),
-    [events, setEvents] = useState<CalendarEvent[]>([]),
-    [connections, setConnections] = useState<Connection[]>([]);
+    [eventResult, setEventResult] = useState<EventResult | null>(null),
+    [connections, setConnections] = useState<Connection[] | null>(null);
   const [recordError, setRecordError] = useState<Notice | null>(null),
-    [eventError, setEventError] = useState<Notice | null>(null),
     [connectionError, setConnectionError] = useState<Notice | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [recordsLoading, setRecordsLoading] = useState(true);
   const [refreshPhase, setRefreshPhase] = useState<RefreshPhase>("idle");
   const [eventRefresh, setEventRefresh] = useState(0);
   const eventRefreshPending = useRef(false);
@@ -56,7 +62,7 @@ export function useCalendarData(
     defaultDestination: CREW_DESTINATION,
     showCrew: true,
   });
-  const [preferencesReady, setPreferencesReady] = useState(false);
+  const [preferenceStatus, setPreferenceStatus] = useState<PreferenceStatus>("loading");
   const recordSequence = useRef(0),
     eventSequence = useRef(0),
     connectionSequence = useRef(0),
@@ -89,9 +95,15 @@ export function useCalendarData(
     window.addEventListener("focus", handleFocus);
     return () => window.removeEventListener("focus", handleFocus);
   }, [refreshTimezone]);
-  const selected = JSON.stringify(
-    connections.map((c) => [c.id, c.state, c.selectedCalendarIds]),
-  );
+  const hasSelection = connections?.some((c) => c.selectedCalendarIds.length) ?? false;
+  const eventKey = JSON.stringify([
+    base,
+    rangeStart,
+    rangeEnd,
+    connections?.map((c) => [c.id, c.state, c.selectedCalendarIds]),
+  ]);
+  const currentEvents =
+    hasSelection && eventResult?.key === eventKey ? eventResult : null;
   const loadRecords = useCallback(async () => {
     const seq = ++recordSequence.current;
     pendingSources.current?.add("records");
@@ -115,7 +127,7 @@ export function useCalendarData(
         setRecordError(notice("calendar.loadError", { error: errorNotice(error) }));
     } finally {
       if (seq === recordSequence.current) {
-        setLoading(false);
+        setRecordsLoading(false);
         // Manual refresh already schedules the external query.
         if (eventRefreshPending.current) {
           eventRefreshPending.current = false;
@@ -156,14 +168,16 @@ export function useCalendarData(
       );
       if (seq === preferenceSequence.current) {
         setPreferences(body.preferences);
-        setPreferencesReady(true);
+        setPreferenceStatus("ready");
       }
     } catch (error) {
-      if (seq === preferenceSequence.current)
+      if (seq === preferenceSequence.current) {
+        setPreferenceStatus((status) => (status === "loading" ? "error" : status));
         setFeedback(
           notice("settings.loadError", { error: errorNotice(error) }),
           "error",
         );
+      }
     } finally {
       if (seq === preferenceSequence.current) finishSource("preferences");
     }
@@ -171,9 +185,8 @@ export function useCalendarData(
   const loadEvents = useCallback(async () => {
     const seq = ++eventSequence.current;
     try {
-      if (!connections.some((c) => c.selectedCalendarIds.length)) {
-        setEvents([]);
-        setEventError(null);
+      if (!hasSelection) {
+        setEventResult(null);
         return;
       }
       const body = parseEventsResponse(
@@ -182,19 +195,25 @@ export function useCalendarData(
         ),
       );
       if (seq === eventSequence.current) {
-        setEvents(body.events);
-        setEventError(collectionNotice(body.errors));
+        setEventResult({
+          key: eventKey,
+          events: body.events,
+          error: collectionNotice(body.errors),
+        });
       }
     } catch (error) {
       if (seq === eventSequence.current) {
-        setEvents([]);
-        setEventError(notice("calendar.lookupError", { error: errorNotice(error) }));
+        setEventResult({
+          key: eventKey,
+          events: EMPTY_EVENTS,
+          error: notice("calendar.lookupError", { error: errorNotice(error) }),
+        });
       }
     } finally {
       if (seq === eventSequence.current)
         setRefreshPhase((phase) => (phase === "events" ? "idle" : phase));
     }
-  }, [base, rangeStart, rangeEnd, selected]);
+  }, [base, rangeStart, rangeEnd, eventKey, hasSelection]);
   useEffect(() => {
     void loadRecords();
     void loadConnection();
@@ -217,12 +236,8 @@ export function useCalendarData(
     void loadConnection();
     void loadPreferences();
   }, [refreshPhase, refreshTimezone, loadRecords, loadConnection, loadPreferences]);
-  useEffect(() => {
-    setEvents([]);
-    setEventError(null);
-  }, [loadEvents]);
   // Wait for the latest range, calendar selection and external links before querying.
-  const waitingForSources = loading || refreshPhase === "sources";
+  const waitingForSources = recordsLoading || refreshPhase === "sources";
   useEffect(() => {
     if (waitingForSources) {
       eventSequence.current++;
@@ -247,15 +262,18 @@ export function useCalendarData(
   }
   return {
     records,
-    events,
-    connections,
+    events: currentEvents?.events ?? EMPTY_EVENTS,
+    connections: connections ?? [],
+    connectionsLoading: connections === null,
+    externalLoading: connections === null || (hasSelection && currentEvents === null),
     recordError,
-    eventError,
+    eventError: currentEvents?.error ?? null,
     connectionError,
-    loading,
+    recordsLoading,
     refreshing: refreshPhase !== "idle",
     preferences,
-    preferencesReady,
+    preferencesReady: preferenceStatus === "ready",
+    preferencesLoading: preferenceStatus === "loading",
     loadRecords,
     loadConnection,
     loadPreferences,
