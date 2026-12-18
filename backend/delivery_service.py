@@ -142,7 +142,15 @@ class DeliveryService:
             result = delivery_failure(exc, "unknown")
         return self._record_result(item_id, operation_id, result)
 
-    def _record_result(self, item_id, operation_id, result, *, verification=False):
+    def _record_result(
+        self,
+        item_id,
+        operation_id,
+        result,
+        *,
+        verified_at=None,
+        previous_verified_at=None,
+    ):
         with self.repository.transaction():
             item = self.repository.get_item(item_id)
             op = self._operation_for(item, operation_id)
@@ -159,8 +167,16 @@ class DeliveryService:
 
             # Terminal evidence cannot be weakened by an older in-flight read.
             if op["state"] in {"confirmed", "cancelled", "failed"}:
-                if verification and op["state"] == "confirmed":
-                    op.update(verification=result, verifiedAt=now())
+                if verified_at is not None and op["state"] == "confirmed":
+                    current_verified_at = op.get("verifiedAt")
+                    # Compare start times only when another check wrote a result.
+                    if (
+                        current_verified_at != previous_verified_at
+                        and isinstance(current_verified_at, str)
+                        and current_verified_at >= verified_at
+                    ):
+                        return op
+                    op.update(verification=result, verifiedAt=verified_at)
                     self.repository.save_item(item)
                 return op
             state = result["state"]
@@ -182,12 +198,17 @@ class DeliveryService:
         item = self.repository.get_item(item_id)
         require_action(item, "reconcile")
         op = self._operation_for(item, operation_id)
-        was_confirmed = op["state"] == "confirmed"
+        previous_verified_at = op.get("verifiedAt")
         binding = self.connections.get(op["target"]["connectionId"])
         binding.require("reconcile")
         if op["provider"] != binding.provider_key:
             raise CalendarError("connection_changed", "원래 공급자 연결을 확인하세요.")
+        verified_at = now() if op["state"] == "confirmed" else None
         result = delivery_result(binding.adapter.reconcile(op))
         return self._record_result(
-            item_id, operation_id, result, verification=was_confirmed
+            item_id,
+            operation_id,
+            result,
+            verified_at=verified_at,
+            previous_verified_at=previous_verified_at,
         )

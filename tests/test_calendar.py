@@ -290,6 +290,114 @@ class CalendarTest(unittest.TestCase):
         self.assertNotIn("verifiedAt", result)
         self.assertEqual(self.provider.created, 1)
 
+    def test_late_verification_cannot_replace_a_newer_result(self):
+        key = self.item["id"]
+        delivery = self.service.delivery
+        op = self.prepare()
+        delivery.claim(key, op["id"])
+        receipt = delivery.execute_claimed(key, op["id"])
+        confirmed = {"state": "confirmed", "event": receipt["event"]}
+        unknown = {"state": "unknown"}
+        clock = load("delivery_service")
+        for minute, (first, second) in enumerate(
+            [(unknown, confirmed), (confirmed, unknown)]
+        ):
+            with self.subTest(newer=second["state"]):
+                earlier = f"2030-01-02T10:{minute:02d}:00+00:00"
+                later = f"2030-01-02T10:{minute:02d}:01+00:00"
+
+                def finish_newer_check(_):
+                    with patch.object(self.provider, "reconcile", return_value=second):
+                        delivery.reconcile(key, op["id"])
+                    return first
+
+                with (
+                    patch.object(clock, "now", side_effect=[earlier, later]),
+                    patch.object(
+                        self.provider, "reconcile", side_effect=finish_newer_check
+                    ),
+                ):
+                    result = delivery.reconcile(key, op["id"])
+                self.assertEqual(result["verification"], second)
+                self.assertEqual(result["verifiedAt"], later)
+                self.assertEqual(delivery.snapshot(key, op["id"])["operation"], result)
+        self.assertEqual(self.provider.created, 1)
+
+    def test_newer_verification_can_finish_after_an_overlapping_older_check(self):
+        key = self.item["id"]
+        delivery = self.service.delivery
+        operation_id = self.prepare()["id"]
+        delivery.claim(key, operation_id)
+        receipt = delivery.execute_claimed(key, operation_id)
+        confirmed = {"state": "confirmed", "event": receipt["event"]}
+        entered, release = Event(), Event()
+
+        def older_check(_):
+            entered.set()
+            self.assertTrue(release.wait(5))
+            return {"state": "unknown"}
+
+        def newer_check(_):
+            release.set()
+            self.assertEqual(older.result(5)["verification"]["state"], "unknown")
+            return confirmed
+
+        times = ["2030-01-02T10:00:00+00:00", "2030-01-02T10:00:01+00:00"]
+        with (
+            ThreadPoolExecutor(max_workers=1) as pool,
+            patch.object(load("delivery_service"), "now", side_effect=times),
+        ):
+            with patch.object(self.provider, "reconcile", side_effect=older_check):
+                older = pool.submit(delivery.reconcile, key, operation_id)
+                self.assertTrue(entered.wait(5))
+            with patch.object(self.provider, "reconcile", side_effect=newer_check):
+                result = delivery.reconcile(key, operation_id)
+        self.assertEqual(result["verification"], confirmed)
+        self.assertEqual(result["verifiedAt"], times[1])
+        self.assertEqual(delivery.snapshot(key, operation_id)["operation"], result)
+
+    def test_verification_starts_after_the_permission_check(self):
+        key = self.item["id"]
+        delivery = self.service.delivery
+        operation_id = self.prepare()["id"]
+        delivery.claim(key, operation_id)
+        receipt = delivery.execute_claimed(key, operation_id)
+        status = self.provider.status()
+        confirmed = {"state": "confirmed", "event": receipt["event"]}
+        self.provider.verify = {"state": "unknown"}
+
+        def delayed_status():
+            with patch.object(self.provider, "status", return_value=status):
+                first = delivery.reconcile(key, operation_id)
+            self.assertEqual(first["verification"]["state"], "unknown")
+            self.provider.verify = confirmed
+            return status
+
+        times = ["2030-01-02T10:00:00+00:00", "2030-01-02T10:00:01+00:00"]
+        with (
+            patch.object(load("delivery_service"), "now", side_effect=times),
+            patch.object(self.provider, "status", side_effect=delayed_status),
+        ):
+            result = delivery.reconcile(key, operation_id)
+        self.assertEqual(result["verification"], confirmed)
+        self.assertEqual(result["verifiedAt"], times[1])
+        self.assertEqual(delivery.snapshot(key, operation_id)["operation"], result)
+
+    def test_sequential_verification_survives_clock_rollback(self):
+        key = self.item["id"]
+        delivery = self.service.delivery
+        op = self.prepare()
+        delivery.claim(key, op["id"])
+        receipt = delivery.execute_claimed(key, op["id"])
+        clock = load("delivery_service")
+        self.provider.verify = {"state": "unknown"}
+        with patch.object(clock, "now", return_value="2030-01-02T10:10:00+00:00"):
+            delivery.reconcile(key, op["id"])
+        self.provider.verify = {"state": "confirmed", "event": receipt["event"]}
+        with patch.object(clock, "now", return_value="2030-01-02T10:00:00+00:00"):
+            result = delivery.reconcile(key, op["id"])
+        self.assertEqual(result["verification"], self.provider.verify)
+
     def test_stale_reconcile_cannot_undo_terminal_cancellation_or_failure(self):
         # A read started before completion cannot undo terminal cancellation/failure.
         for terminal in ["cancelled", "failed"]:
