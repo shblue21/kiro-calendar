@@ -9,6 +9,7 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 from datetime import datetime, timezone
+from unicodedata import normalize
 from zoneinfo import ZoneInfo
 from unittest.mock import patch
 from tests.support import (
@@ -354,28 +355,135 @@ class CalendarTest(unittest.TestCase):
 
     def test_mismatched_readback_never_reports_confirmed(self):
         for override in [
+            {"eventId": "   "},
             {"calendarId": "b"},
             {"start": local_time("2030-01-02T12:00:00")},
             {"notes": "changed"},
+            {"allDay": None},
+            {"recurring": 0},
             {"recurring": True},
         ]:
             with self.subTest(override=override):
-                self.provider.event_override = override
-                op = self.prepare()
-                self.service.delivery.claim(self.item["id"], op["id"])
-                result = self.service.delivery.execute_claimed(
-                    self.item["id"], op["id"]
-                )
-                self.assertEqual(result["state"], "unknown")
-                # Separate event for the next subcase; do not reset an unknown operation.
-                self.item = self.service.items.create(
+                item = self.service.items.create(
                     {
                         **FIELDS,
-                        "title": str(override),
-                        "destination": {"connectionId": "primary", "calendarId": "a"},
+                        "destination": self.item["destination"],
                         "requestId": str(uuid.uuid4()),
                     }
                 )
+                self.provider.event_override = override
+                delivery = self.service.delivery
+                key = item["id"]
+                op = delivery.prepare(key, item["revision"])
+                delivery.claim(key, op["id"])
+                result = delivery.execute_claimed(key, op["id"])
+                item = delivery.snapshot(key, op["id"])["item"]
+                self.assertEqual(result["state"], "unknown")
+                self.assertNotIn("externalRef", item)
+                self.assertNotIn("submit", item["actions"])
+
+    def test_readback_accepts_canonically_equivalent_title_and_notes(self):
+        matches = load("calendar_domain").matches_saved_event
+        op = self.prepare()
+        op["payload"]["notes"] = "카페"
+        event = {
+            **op["payload"],
+            "eventId": "remote-1",
+            "calendarId": "a",
+            "allDay": False,
+            "recurring": False,
+        }
+        for field in ("title", "notes"):
+            with self.subTest(field=field):
+                text = event[field]
+                self.assertTrue(matches(op, {**event, field: normalize("NFD", text)}))
+                for changed in (text + " ", text + "!", None, 0):
+                    self.assertFalse(matches(op, {**event, field: changed}))
+
+    def test_mismatched_readback_keeps_provider_error_without_the_wrong_event(self):
+        key = self.item["id"]
+        delivery = self.service.delivery
+        op = self.prepare()
+        delivery.claim(key, op["id"])
+        error = {"code": "event_changed", "message": "Changed after saving"}
+        event = {
+            **op["payload"],
+            "eventId": "remote-1",
+            "calendarId": "a",
+            "allDay": False,
+            "recurring": False,
+        }
+        mismatch = {
+            "state": "confirmed",
+            "event": {**event, "title": "Changed"},
+            "error": error,
+        }
+        with patch.object(self.provider, "create", return_value=mismatch):
+            result = delivery.execute_claimed(key, op["id"])
+        self.assertEqual(result["state"], "unknown")
+        self.assertEqual(result.get("error"), error)
+        self.assertNotIn("event", result)
+
+        self.provider.verify = {"state": "confirmed", "event": event}
+        receipt = delivery.reconcile(key, op["id"])
+        self.provider.verify = mismatch
+        verified = delivery.reconcile(key, op["id"])
+        self.assertEqual(verified["verification"], {"state": "unknown", "error": error})
+        self.assertEqual(verified["event"], receipt["event"])
+
+    def test_reconciliation_requires_explicit_single_event_flags(self):
+        key = self.item["id"]
+        delivery = self.service.delivery
+        op = self.prepare()
+        delivery.claim(key, op["id"])
+        event = {"eventId": "remote-1", "calendarId": "a", **op["payload"]}
+        self.provider.verify = {"state": "confirmed", "event": event}
+        result = delivery.reconcile(key, op["id"])
+        self.assertEqual(result["state"], "unknown")
+        self.assertNotIn("externalRef", delivery.snapshot(key, op["id"])["item"])
+
+        event.update(allDay=False, recurring=False)
+        self.assertEqual(delivery.reconcile(key, op["id"])["state"], "confirmed")
+        self.assertEqual(self.provider.created, 0)
+
+    def test_verification_checks_the_original_event_without_replacing_the_receipt(self):
+        key = self.item["id"]
+        delivery = self.service.delivery
+        op = self.prepare()
+        delivery.claim(key, op["id"])
+        receipt = delivery.execute_claimed(key, op["id"])
+        original = delivery.snapshot(key, op["id"])["item"]["externalRef"]
+        for override in [
+            {"eventId": "another-event"},
+            {"calendarId": "b"},
+            {"title": "Changed"},
+            {"notes": "Changed"},
+            {"start": "invalid"},
+            {"end": local_time("2030-01-02T12:00:00")},
+            {"allDay": True},
+            {"recurring": True},
+        ]:
+            with self.subTest(override=override):
+                self.provider.verify = {
+                    "state": "confirmed",
+                    "event": {**receipt["event"], **override},
+                }
+                result = delivery.reconcile(key, op["id"])
+                self.assertEqual(result["verification"]["state"], "unknown")
+                self.assertEqual(result["state"], "confirmed")
+                self.assertEqual(result["event"], receipt["event"])
+                self.assertEqual(result["confirmedAt"], receipt["confirmedAt"])
+                item = delivery.snapshot(key, op["id"])["item"]
+                self.assertEqual(item["externalRef"], original)
+                self.assertNotIn("submit", item["actions"])
+
+                self.provider.verify = {
+                    "state": "confirmed",
+                    "event": receipt["event"],
+                }
+                result = delivery.reconcile(key, op["id"])
+                self.assertEqual(result["verification"]["state"], "confirmed")
+        self.assertEqual(self.provider.created, 1)
 
     def test_readback_compares_instants_at_whole_second_precision(self):
         self.item = self.service.items.create(

@@ -12,8 +12,9 @@ from .calendar_domain import (
     event_payload,
     delivery_result,
     delivery_failure,
+    matches_saved_event,
 )
-from .domain import DraftError, parse_time
+from .domain import parse_time
 from .entry_policy import delivery, require_action, require_revision, view
 from .timezone import system_timezone
 
@@ -145,6 +146,14 @@ class DeliveryService:
         with self.repository.transaction():
             item = self.repository.get_item(item_id)
             op = self._operation_for(item, operation_id)
+            if result["state"] == "confirmed" and not matches_saved_event(
+                op, result["event"]
+            ):
+                error = result.get("error")
+                result = {"state": "unknown"}
+                if error:
+                    result["error"] = error
+
             # Terminal evidence cannot be weakened by an older in-flight read.
             if op["state"] in {"confirmed", "cancelled", "failed"}:
                 if verification and op["state"] == "confirmed":
@@ -154,32 +163,9 @@ class DeliveryService:
             state = result["state"]
             if op["state"] == "unknown" and state == "awaiting_confirmation":
                 return op
-            event = result.get("event")
-            if state == "confirmed":
-                try:
-                    matches = (
-                        isinstance(event, dict)
-                        and isinstance(event.get("eventId"), str)
-                        and bool(event["eventId"])
-                        and event.get("calendarId") == op["target"]["calendarId"]
-                        and all(
-                            event.get(k, "") == op["payload"][k]
-                            for k in ("title", "notes")
-                        )
-                        and all(
-                            parse_time(event.get(k), k)
-                            == parse_time(op["payload"][k], k)
-                            for k in ("start", "end")
-                        )
-                        and not event.get("allDay")
-                        and not event.get("recurring")
-                    )
-                except DraftError:
-                    matches = False
-                if not matches:
-                    state = "unknown"
             op.update(state=state, updatedAt=now())
             if state == "confirmed":
+                event = result["event"]
                 op.update(event=event, confirmedAt=now())
                 op.pop("error", None)
                 item["externalRef"] = {**op["target"], "eventId": event["eventId"]}

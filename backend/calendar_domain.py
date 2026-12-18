@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 from typing import Protocol
+from unicodedata import normalize
 from .domain import (
     DraftCandidate,
     DraftError,
@@ -50,6 +51,35 @@ def delivery_result(value: dict) -> dict:
             "provider_contract", "캘린더 저장 결과를 확인하지 못했습니다."
         )
     return value
+
+
+def matches_saved_event(op: dict, event: dict) -> bool:
+    event_id = event.get("eventId")
+    if not isinstance(event_id, str) or not event_id.strip():
+        return False
+    if op["state"] == "confirmed" and event_id != op["event"]["eventId"]:
+        return False
+
+    payload = op["payload"]
+    for field in ("title", "notes"):
+        value = event.get(field, "")
+        if not isinstance(value, str):
+            return False
+        if normalize("NFC", value) != normalize("NFC", payload[field]):
+            return False
+
+    try:
+        return (
+            event.get("calendarId") == op["target"]["calendarId"]
+            and event.get("allDay") is False
+            and event.get("recurring") is False
+            and all(
+                parse_time(event.get(k), k) == parse_time(payload[k], k)
+                for k in ("start", "end")
+            )
+        )
+    except DraftError:
+        return False
 
 
 def delivery_failure(exc: Exception, state: str) -> dict:
