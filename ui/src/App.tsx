@@ -59,13 +59,14 @@ export default function CalendarApp() {
     }
   }, [name]);
   useEffect(() => {
+    if (zone) return;
     const handleFocus = () => {
       void refreshTimezone().catch(() => {});
     };
     handleFocus();
     window.addEventListener("focus", handleFocus);
     return () => window.removeEventListener("focus", handleFocus);
-  }, [refreshTimezone]);
+  }, [refreshTimezone, zone]);
   if (!zone)
     return (
       <div className="cc-calendar">
@@ -82,7 +83,7 @@ export default function CalendarApp() {
 }
 function CalendarWorkspace({
   timezone,
-  refreshTimezone,
+  refreshTimezone: readTimezone,
 }: {
   timezone: string;
   refreshTimezone: () => Promise<string>;
@@ -149,8 +150,9 @@ function CalendarWorkspace({
     loadPreferences,
     recordChanged,
     deliveryChanged,
+    refreshTimezone,
     refresh,
-  } = useCalendarData(rangeStart, rangeEnd, refreshTimezone, setFeedback);
+  } = useCalendarData(rangeStart, rangeEnd, readTimezone, setFeedback);
   useEffect(() => {
     const timer = window.setInterval(() => setClock(new Date()), 60000);
     return () => window.clearInterval(timer);
@@ -326,7 +328,7 @@ function CalendarWorkspace({
                 <Btn
                   aria-label={t("common.refreshEvents")}
                   disabled={refreshing}
-                  onClick={() => void refresh()}
+                  onClick={refresh}
                 >
                   <RotateCcw size={14} />
                 </Btn>
@@ -408,7 +410,7 @@ function CalendarWorkspace({
           offset={offset}
           jump={jump}
           status={loading ? "loading" : "ready"}
-          onReload={() => void refresh()}
+          onReload={refresh}
           onAdd={create}
           eventActions={actions}
           loadError={
@@ -419,7 +421,7 @@ function CalendarWorkspace({
                   .map(renderNotice)
                   .filter(Boolean)
                   .join(" ")}
-                <Btn onClick={() => void refresh()}>{t("common.checkAgain")}</Btn>
+                <Btn onClick={refresh}>{t("common.checkAgain")}</Btn>
               </div>
             )
           }

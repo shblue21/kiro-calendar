@@ -17,6 +17,9 @@ import {
   type CalendarPreferences as Preferences,
 } from "./types";
 
+type RefreshSource = "timezone" | "records" | "connection" | "preferences";
+type RefreshPhase = "idle" | "sources" | "events";
+
 function externalLinks(items: readonly CalendarItem[]) {
   const links = new Set<string>();
   for (const { id, externalRef } of items) {
@@ -31,7 +34,7 @@ function externalLinks(items: readonly CalendarItem[]) {
 export function useCalendarData(
   rangeStart: string,
   rangeEnd: string,
-  refreshTimezone: () => Promise<string>,
+  readTimezone: () => Promise<string>,
   setFeedback: (value: Notice | null, tone?: "info" | "error") => void,
 ) {
   const api = useRef(useAppApi()),
@@ -43,9 +46,10 @@ export function useCalendarData(
   const [recordError, setRecordError] = useState<Notice | null>(null),
     [eventError, setEventError] = useState<Notice | null>(null),
     [connectionError, setConnectionError] = useState<Notice | null>(null);
-  const [loading, setLoading] = useState(true),
-    [refreshing, setRefreshing] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [refreshPhase, setRefreshPhase] = useState<RefreshPhase>("idle");
   const [eventRefresh, setEventRefresh] = useState(0);
+  const eventRefreshPending = useRef(false);
   const previousLinks = useRef(new Set<string>());
   const [preferences, setPreferences] = useState<Preferences>({
     defaultDestination: CREW_DESTINATION,
@@ -56,41 +60,73 @@ export function useCalendarData(
     eventSequence = useRef(0),
     connectionSequence = useRef(0),
     preferenceSequence = useRef(0);
+  const pendingSources = useRef<Set<RefreshSource> | null>(null);
+  const finishSource = useCallback((source: RefreshSource) => {
+    const pending = pendingSources.current;
+    if (!pending) return;
+    pending.delete(source);
+    if (pending.size > 0) return;
+    pendingSources.current = null;
+    setRefreshPhase("events");
+  }, []);
+  const timezoneSequence = useRef(0);
+  const refreshTimezone = useCallback(async () => {
+    const seq = ++timezoneSequence.current;
+    pendingSources.current?.add("timezone");
+    try {
+      return await readTimezone();
+    } catch (error) {
+      if (seq === timezoneSequence.current && pendingSources.current)
+        setFeedback(errorNotice(error), "error");
+      throw error;
+    } finally {
+      if (seq === timezoneSequence.current) finishSource("timezone");
+    }
+  }, [readTimezone, finishSource, setFeedback]);
+  useEffect(() => {
+    const handleFocus = () => void refreshTimezone().catch(() => {});
+    window.addEventListener("focus", handleFocus);
+    return () => window.removeEventListener("focus", handleFocus);
+  }, [refreshTimezone]);
   const selected = JSON.stringify(
     connections.map((c) => [c.id, c.state, c.selectedCalendarIds]),
   );
-  const loadRecords = useCallback(
-    async ({ refreshEventsOnLinkChange = true } = {}) => {
-      const seq = ++recordSequence.current;
-      try {
-        const body = parseItemsResponse(
-          await api.current.get(`${base}/calendar/items`),
-        );
-        if (seq === recordSequence.current) {
-          // Delivery can finish after its panel closes, without changing the revision.
-          const previous = previousLinks.current;
-          const next = externalLinks(body.items);
-          previousLinks.current = next;
-          if (refreshEventsOnLinkChange) {
-            const linksChanged =
-              next.size !== previous.size ||
-              [...next].some((key) => !previous.has(key));
-            if (linksChanged) setEventRefresh((version) => version + 1);
-          }
-          setRecords(body.items);
-          setRecordError(collectionNotice(body.errors));
+  const loadRecords = useCallback(async () => {
+    const seq = ++recordSequence.current;
+    pendingSources.current?.add("records");
+    try {
+      const body = parseItemsResponse(await api.current.get(`${base}/calendar/items`));
+      if (seq === recordSequence.current) {
+        // Delivery can finish after its panel closes, without changing the revision.
+        const previous = previousLinks.current;
+        const next = externalLinks(body.items);
+        previousLinks.current = next;
+        if (!pendingSources.current && !eventRefreshPending.current) {
+          const linksChanged =
+            next.size !== previous.size || [...next].some((key) => !previous.has(key));
+          if (linksChanged) eventRefreshPending.current = true;
         }
-      } catch (error) {
-        if (seq === recordSequence.current)
-          setRecordError(notice("calendar.loadError", { error: errorNotice(error) }));
-      } finally {
-        if (seq === recordSequence.current) setLoading(false);
+        setRecords(body.items);
+        setRecordError(collectionNotice(body.errors));
       }
-    },
-    [base],
-  );
+    } catch (error) {
+      if (seq === recordSequence.current)
+        setRecordError(notice("calendar.loadError", { error: errorNotice(error) }));
+    } finally {
+      if (seq === recordSequence.current) {
+        setLoading(false);
+        // Manual refresh already schedules the external query.
+        if (eventRefreshPending.current) {
+          eventRefreshPending.current = false;
+          if (!pendingSources.current) setEventRefresh((version) => version + 1);
+        }
+        finishSource("records");
+      }
+    }
+  }, [base, finishSource]);
   const loadConnection = useCallback(async () => {
     const seq = ++connectionSequence.current;
+    pendingSources.current?.add("connection");
     try {
       const body = parseConnectionsResponse(
         await api.current.get(`${base}/calendar/connection`),
@@ -106,10 +142,13 @@ export function useCalendarData(
         );
         setConnections([]);
       }
+    } finally {
+      if (seq === connectionSequence.current) finishSource("connection");
     }
-  }, [base]);
+  }, [base, finishSource]);
   const loadPreferences = useCallback(async () => {
     const seq = ++preferenceSequence.current;
+    pendingSources.current?.add("preferences");
     try {
       const body = parsePreferencesResponse(
         await api.current.get(`${base}/calendar/preferences`),
@@ -124,16 +163,18 @@ export function useCalendarData(
           notice("settings.loadError", { error: errorNotice(error) }),
           "error",
         );
+    } finally {
+      if (seq === preferenceSequence.current) finishSource("preferences");
     }
-  }, [base, setFeedback]);
+  }, [base, setFeedback, finishSource]);
   const loadEvents = useCallback(async () => {
     const seq = ++eventSequence.current;
-    if (!connections.some((c) => c.selectedCalendarIds.length)) {
-      setEvents([]);
-      setEventError(null);
-      return;
-    }
     try {
+      if (!connections.some((c) => c.selectedCalendarIds.length)) {
+        setEvents([]);
+        setEventError(null);
+        return;
+      }
       const body = parseEventsResponse(
         await api.current.get(
           `${base}/calendar/events?start=${encodeURIComponent(rangeStart)}&end=${encodeURIComponent(rangeEnd)}`,
@@ -148,43 +189,53 @@ export function useCalendarData(
         setEvents([]);
         setEventError(notice("calendar.lookupError", { error: errorNotice(error) }));
       }
+    } finally {
+      if (seq === eventSequence.current)
+        setRefreshPhase((phase) => (phase === "events" ? "idle" : phase));
     }
   }, [base, rangeStart, rangeEnd, selected]);
   useEffect(() => {
-    void loadRecords({ refreshEventsOnLinkChange: false });
+    void loadRecords();
     void loadConnection();
     void loadPreferences();
   }, [loadRecords, loadConnection, loadPreferences]);
+  function refresh() {
+    setRefreshPhase((phase) => (phase === "idle" ? "sources" : phase));
+  }
+  useEffect(() => {
+    if (refreshPhase !== "sources") return;
+    // A newer request for the same source takes over its place in this refresh.
+    pendingSources.current = new Set([
+      "timezone",
+      "records",
+      "connection",
+      "preferences",
+    ]);
+    void refreshTimezone().catch(() => {});
+    void loadRecords();
+    void loadConnection();
+    void loadPreferences();
+  }, [refreshPhase, refreshTimezone, loadRecords, loadConnection, loadPreferences]);
   useEffect(() => {
     setEvents([]);
+    setEventError(null);
   }, [loadEvents]);
+  // Wait for the latest range, calendar selection and external links before querying.
+  const waitingForSources = loading || refreshPhase === "sources";
   useEffect(() => {
+    if (waitingForSources) {
+      eventSequence.current++;
+      return;
+    }
     void loadEvents();
-  }, [loadEvents, eventRefresh]);
-  const deliveryChanged = useCallback(async () => {
-    await loadRecords({ refreshEventsOnLinkChange: false });
-    // Mutations invalidate the current view, not the range captured when they began.
-    setEventRefresh((version) => version + 1);
+  }, [loadEvents, eventRefresh, waitingForSources]);
+  const deliveryChanged = useCallback(() => {
+    eventRefreshPending.current = true;
+    return loadRecords();
   }, [loadRecords]);
   function recordChanged(item: CalendarItem) {
     // A replay can return an item already linked to an external event.
     return item.externalRef ? deliveryChanged() : loadRecords();
-  }
-  async function refresh() {
-    setRefreshing(true);
-    try {
-      await Promise.all([
-        refreshTimezone(),
-        loadRecords({ refreshEventsOnLinkChange: false }),
-        loadConnection(),
-        loadPreferences(),
-        loadEvents(),
-      ]);
-    } catch (error) {
-      setFeedback(errorNotice(error), "error");
-    } finally {
-      setRefreshing(false);
-    }
   }
   return {
     records,
@@ -194,7 +245,7 @@ export function useCalendarData(
     eventError,
     connectionError,
     loading,
-    refreshing,
+    refreshing: refreshPhase !== "idle",
     preferences,
     preferencesReady,
     loadRecords,
@@ -202,6 +253,7 @@ export function useCalendarData(
     loadPreferences,
     recordChanged,
     deliveryChanged,
+    refreshTimezone,
     refresh,
   };
 }
