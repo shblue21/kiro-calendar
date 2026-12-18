@@ -20,7 +20,7 @@ def use_timezone(test, zone=TEST_TIMEZONE):
     for module in (
         "settings",
         "event_service",
-        "calendar_service",
+        "delivery_service",
         "conversation_schedule",
     ):
         context = patch.object(load(module), "system_timezone", return_value=zone)

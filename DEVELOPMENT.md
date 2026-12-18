@@ -46,7 +46,9 @@ Run `npm run package` again before preparing a release if you built a helper in 
 | [`ui/src/calendar/time.ts`](ui/src/calendar/time.ts)                   | Local dates, UTC offsets and elapsed time                         |
 | [`backend/event_service.py`](backend/event_service.py)                 | Event creation, edits, draft acceptance, deletion and restoration |
 | [`backend/entry_policy.py`](backend/entry_policy.py)                   | Actions permitted for each event and save state                   |
-| [`backend/calendar_service.py`](backend/calendar_service.py)           | Provider operations and external save results                     |
+| [`backend/calendar_service.py`](backend/calendar_service.py)           | Calendar queries, connection selection and preferences            |
+| [`backend/calendar_connections.py`](backend/calendar_connections.py)   | Provider bindings and writable calendar selection                  |
+| [`backend/delivery_service.py`](backend/delivery_service.py)           | External save preparation, execution and result verification      |
 | [`backend/conversation_schedule.py`](backend/conversation_schedule.py) | Chat registration and request IDs                                 |
 | [`native/CrewCalendarBridge.swift`](native/CrewCalendarBridge.swift)   | macOS authorization, confirmation and EventKit access             |
 

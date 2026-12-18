@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 from dataclasses import dataclass
+from .domain import DraftError
 from .calendar_domain import CalendarProvider, CalendarError
 
 
@@ -74,3 +75,26 @@ class CalendarConnections:
                 "저장 대상 연결을 찾을 수 없습니다. 다른 연결로 자동 변경하지 않습니다.",
             )
         return self._items[connection_id]
+
+    def writable_target(self, target):
+        if not isinstance(target, dict) or set(target) != {
+            "connectionId",
+            "calendarId",
+        }:
+            raise DraftError("저장할 캘린더를 선택하세요.")
+        binding = self.get(target["connectionId"])
+        state = binding.require("create")
+        chosen = next(
+            (
+                c
+                for c in binding.adapter.calendars()
+                if c["id"] == target["calendarId"] and c["writable"]
+            ),
+            None,
+        )
+        if chosen is None:
+            raise CalendarError(
+                "read_only",
+                "저장 위치에 접근할 수 없습니다. 다른 캘린더를 직접 선택하세요.",
+            )
+        return binding, state, chosen

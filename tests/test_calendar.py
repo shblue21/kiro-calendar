@@ -40,7 +40,7 @@ class CalendarTest(unittest.TestCase):
         )
 
     def prepare(self):
-        return self.service.prepare(self.item["id"], self.item["revision"])
+        return self.service.delivery.prepare(self.item["id"], self.item["revision"])
 
     def test_connection_selection_persistence_and_schema_boundary(self):
         self.assertEqual(
@@ -81,10 +81,10 @@ class CalendarTest(unittest.TestCase):
             op = self.prepare()
             self.assertEqual(status.call_count, 1)
             self.assertEqual(calendars.call_count, 1)
-        self.service.claim(self.item["id"], op["id"])
+        self.service.delivery.claim(self.item["id"], op["id"])
         denied = {**self.provider.status(), "state": "denied"}
         with patch.object(self.provider, "status", return_value=denied) as status:
-            result = self.service.execute_claimed(self.item["id"], op["id"])
+            result = self.service.delivery.execute_claimed(self.item["id"], op["id"])
             self.assertEqual(status.call_count, 1)
         self.assertEqual(result["state"], "failed")
         self.assertEqual(self.provider.created, 0)
@@ -102,20 +102,22 @@ class CalendarTest(unittest.TestCase):
         state["confirmation"].update(actionLabel="New label", pendingMessage="New copy")
         with patch.object(self.provider, "status", return_value=state):
             self.assertEqual(self.prepare()["id"], op["id"])
-            self.service.claim(self.item["id"], op["id"])
+            self.service.delivery.claim(self.item["id"], op["id"])
             self.assertEqual(
-                self.service.execute_claimed(self.item["id"], op["id"])["state"],
+                self.service.delivery.execute_claimed(self.item["id"], op["id"])[
+                    "state"
+                ],
                 "confirmed",
             )
         self.assertEqual(self.provider.created, 1)
 
     def test_confirmation_mode_change_still_blocks_execution(self):
         op = self.prepare()
-        self.service.claim(self.item["id"], op["id"])
+        self.service.delivery.claim(self.item["id"], op["id"])
         state = self.provider.status()
         state["confirmation"] = {"mode": "provider"}
         with patch.object(self.provider, "status", return_value=state):
-            result = self.service.execute_claimed(self.item["id"], op["id"])
+            result = self.service.delivery.execute_claimed(self.item["id"], op["id"])
         self.assertEqual(result["state"], "failed")
         self.assertEqual(result["error"]["code"], "connection_changed")
         self.assertEqual(self.provider.created, 0)
@@ -138,11 +140,12 @@ class CalendarTest(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=4) as pool:
             results = list(
                 pool.map(
-                    lambda _: self.service.claim(self.item["id"], op["id"]), range(4)
+                    lambda _: self.service.delivery.claim(self.item["id"], op["id"]),
+                    range(4),
                 )
             )
         self.assertEqual(sum(claimed for _, claimed in results), 1)
-        result = self.service.execute_claimed(self.item["id"], op["id"])
+        result = self.service.delivery.execute_claimed(self.item["id"], op["id"])
         self.assertEqual(result["state"], "confirmed")
         with self.assertRaises(CalendarError):
             self.prepare()
@@ -150,43 +153,45 @@ class CalendarTest(unittest.TestCase):
             self.service.items.dismiss(
                 self.item["id"], {"revision": self.item["revision"]}
             )
-        self.assertFalse(self.service.claim(self.item["id"], op["id"])[1])
+        self.assertFalse(self.service.delivery.claim(self.item["id"], op["id"])[1])
         self.assertEqual(self.provider.created, 1)
 
     def test_interrupted_claim_recovers_only_after_provider_seals_old_operation(self):
         op = self.prepare()
-        self.assertTrue(self.service.claim(self.item["id"], op["id"])[1])
+        self.assertTrue(self.service.delivery.claim(self.item["id"], op["id"])[1])
         # Restart after claim, before dispatch. The frozen intent remains immutable.
         self.service = CalendarService(
             Services(self.tmp.name).repository,
             CalendarStorage(self.tmp.name),
             registry(self.provider),
         )
-        self.assertFalse(self.service.claim(self.item["id"], op["id"])[1])
+        self.assertFalse(self.service.delivery.claim(self.item["id"], op["id"])[1])
         with self.assertRaises(CalendarError):
             self.prepare()
         self.provider.verify = {"state": "cancelled"}
-        result = self.service.reconcile(self.item["id"], op["id"])
+        result = self.service.delivery.reconcile(self.item["id"], op["id"])
         self.assertEqual(result["state"], "cancelled")
         # A delayed worker does not dispatch an already cancelled operation.
         self.assertEqual(
-            self.service.execute_claimed(self.item["id"], op["id"])["state"],
+            self.service.delivery.execute_claimed(self.item["id"], op["id"])["state"],
             "cancelled",
         )
         self.assertEqual(self.provider.created, 0)
         fresh = self.prepare()
         self.assertNotEqual(fresh["id"], op["id"])
-        self.assertTrue(self.service.claim(self.item["id"], fresh["id"])[1])
+        self.assertTrue(self.service.delivery.claim(self.item["id"], fresh["id"])[1])
         self.assertEqual(
-            self.service.execute_claimed(self.item["id"], fresh["id"])["state"],
+            self.service.delivery.execute_claimed(self.item["id"], fresh["id"])[
+                "state"
+            ],
             "confirmed",
         )
         self.assertEqual(self.provider.created, 1)
 
     def test_external_event_projection_preserves_origin_and_partial_warnings(self):
         op = self.prepare()
-        self.service.claim(self.item["id"], op["id"])
-        result = self.service.execute_claimed(self.item["id"], op["id"])
+        self.service.delivery.claim(self.item["id"], op["id"])
+        result = self.service.delivery.execute_claimed(self.item["id"], op["id"])
         self.service.select({"connectionId": "primary", "selectedCalendarIds": ["a"]})
         self.provider.events = lambda *_: {
             "events": [
@@ -236,7 +241,7 @@ class CalendarTest(unittest.TestCase):
                     }
                 )
                 op = self.prepare()
-                self.service.claim(self.item["id"], op["id"])
+                self.service.delivery.claim(self.item["id"], op["id"])
                 entered, release = Event(), Event()
 
                 def stale_read(_):
@@ -248,14 +253,14 @@ class CalendarTest(unittest.TestCase):
                 self.provider.create = lambda _: {"state": terminal}
                 with ThreadPoolExecutor() as pool:
                     future = pool.submit(
-                        self.service.reconcile, self.item["id"], op["id"]
+                        self.service.delivery.reconcile, self.item["id"], op["id"]
                     )
                     try:
                         self.assertTrue(entered.wait(5))
                         self.assertEqual(
-                            self.service.execute_claimed(self.item["id"], op["id"])[
-                                "state"
-                            ],
+                            self.service.delivery.execute_claimed(
+                                self.item["id"], op["id"]
+                            )["state"],
                             terminal,
                         )
                     finally:
@@ -272,7 +277,7 @@ class CalendarTest(unittest.TestCase):
         old = self.prepare()
         target_zone = "UTC" if FIELDS["timezone"] != "UTC" else "America/New_York"
         with patch.object(
-            load("calendar_service"), "system_timezone", return_value=target_zone
+            load("delivery_service"), "system_timezone", return_value=target_zone
         ):
             fresh = self.prepare()
             self.assertNotEqual(old["id"], fresh["id"])
@@ -284,17 +289,20 @@ class CalendarTest(unittest.TestCase):
             self.assertEqual(fresh["payload"]["start"], expected_start)
             self.assertEqual(fresh["payload"]["timezone"], target_zone)
             with self.assertRaises(CalendarError):
-                self.service.claim(self.item["id"], old["id"])
-            self.assertTrue(self.service.claim(self.item["id"], fresh["id"])[1])
+                self.service.delivery.claim(self.item["id"], old["id"])
+            self.assertTrue(
+                self.service.delivery.claim(self.item["id"], fresh["id"])[1]
+            )
 
     def test_unknown_outcome_blocks_new_write_and_can_reconcile(self):
         op = self.prepare()
-        self.service.claim(self.item["id"], op["id"])
+        self.service.delivery.claim(self.item["id"], op["id"])
         self.provider.fail = CalendarError(
             "unexpected_provider_error", "failure after dispatch"
         )
         self.assertEqual(
-            self.service.execute_claimed(self.item["id"], op["id"])["state"], "unknown"
+            self.service.delivery.execute_claimed(self.item["id"], op["id"])["state"],
+            "unknown",
         )
         self.service = CalendarService(
             Services(self.tmp.name).repository,
@@ -309,11 +317,12 @@ class CalendarTest(unittest.TestCase):
             )
         with self.assertRaises(CalendarError):
             self.prepare()
-        self.assertFalse(self.service.claim(self.item["id"], op["id"])[1])
+        self.assertFalse(self.service.delivery.claim(self.item["id"], op["id"])[1])
         self.provider.fail = None
         self.provider.verify = {"state": "cancelled"}
         self.assertEqual(
-            self.service.reconcile(self.item["id"], op["id"])["state"], "cancelled"
+            self.service.delivery.reconcile(self.item["id"], op["id"])["state"],
+            "cancelled",
         )
         removed = self.service.items.set_deleted(
             self.item["id"], {"revision": self.item["revision"]}, True
@@ -326,8 +335,8 @@ class CalendarTest(unittest.TestCase):
             {**FIELDS, "revision": self.item["revision"], "title": "Corrected"},
         )
         with self.assertRaises(CalendarError):
-            self.service.claim(self.item["id"], op["id"])
-        new = self.service.prepare(corrected["id"], corrected["revision"])
+            self.service.delivery.claim(self.item["id"], op["id"])
+        new = self.service.delivery.prepare(corrected["id"], corrected["revision"])
         local = self.service.items.edit(
             corrected["id"],
             {
@@ -337,7 +346,7 @@ class CalendarTest(unittest.TestCase):
             },
         )
         with self.assertRaises(CalendarError):
-            self.service.claim(local["id"], new["id"])
+            self.service.delivery.claim(local["id"], new["id"])
         removed = self.service.items.set_deleted(
             local["id"], {"revision": local["revision"]}, True
         )
@@ -353,8 +362,10 @@ class CalendarTest(unittest.TestCase):
             with self.subTest(override=override):
                 self.provider.event_override = override
                 op = self.prepare()
-                self.service.claim(self.item["id"], op["id"])
-                result = self.service.execute_claimed(self.item["id"], op["id"])
+                self.service.delivery.claim(self.item["id"], op["id"])
+                result = self.service.delivery.execute_claimed(
+                    self.item["id"], op["id"]
+                )
                 self.assertEqual(result["state"], "unknown")
                 # Separate event for the next subcase; do not reset an unknown operation.
                 self.item = self.service.items.create(
@@ -385,9 +396,9 @@ class CalendarTest(unittest.TestCase):
             for name in ("start", "end")
         }
         op = self.prepare()
-        self.service.claim(self.item["id"], op["id"])
+        self.service.delivery.claim(self.item["id"], op["id"])
         self.assertEqual(
-            self.service.execute_claimed(self.item["id"], op["id"])["state"],
+            self.service.delivery.execute_claimed(self.item["id"], op["id"])["state"],
             "confirmed",
         )
         with self.assertRaises(load("domain").DraftError):
@@ -401,16 +412,14 @@ class CalendarTest(unittest.TestCase):
 
     def test_external_success_local_record_failure_keeps_write_locked(self):
         op = self.prepare()
-        self.service.claim(self.item["id"], op["id"])
+        self.service.delivery.claim(self.item["id"], op["id"])
         failure = load("domain").StorageUnavailable("disk full")
         with patch.object(self.service.repository, "save_item", side_effect=failure):
             with self.assertRaises(type(failure)):
-                self.service.execute_claimed(self.item["id"], op["id"])
-        self.assertEqual(
-            self.service.get_operation(self.item["id"], op["id"])["state"],
-            "awaiting_confirmation",
-        )
-        self.assertFalse(self.service.claim(self.item["id"], op["id"])[1])
+                self.service.delivery.execute_claimed(self.item["id"], op["id"])
+        snapshot = self.service.delivery.snapshot(self.item["id"], op["id"])
+        self.assertEqual(snapshot["operation"]["state"], "awaiting_confirmation")
+        self.assertFalse(self.service.delivery.claim(self.item["id"], op["id"])[1])
         with self.assertRaises(CalendarError):
             self.prepare()
 
@@ -473,8 +482,10 @@ class CalendarTest(unittest.TestCase):
                         }
                     )
                     op = self.prepare()
-                    self.service.claim(self.item["id"], op["id"])
-                    result = self.service.execute_claimed(self.item["id"], op["id"])
+                    self.service.delivery.claim(self.item["id"], op["id"])
+                    result = self.service.delivery.execute_claimed(
+                        self.item["id"], op["id"]
+                    )
                     self.assertEqual(result["state"], expected)
                     actions = load("entry_policy").actions(
                         self.service.repository.get_item(self.item["id"])
@@ -497,7 +508,7 @@ class CalendarTest(unittest.TestCase):
                 },
             }
             with patch.object(self.provider, "reconcile", side_effect=apple.reconcile):
-                self.service.reconcile(self.item["id"], op["id"])
+                self.service.delivery.reconcile(self.item["id"], op["id"])
                 response = {
                     "state": "unknown",
                     "error": {
@@ -505,6 +516,6 @@ class CalendarTest(unittest.TestCase):
                         "message": "Changed after saving",
                     },
                 }
-                result = self.service.reconcile(self.item["id"], op["id"])
+                result = self.service.delivery.reconcile(self.item["id"], op["id"])
                 self.assertEqual(result["state"], "confirmed")
                 self.assertEqual(result["verification"], response)

@@ -130,17 +130,12 @@ async def item_restore(request, ctx):
     return await _item_mutation(request, ctx, "set_deleted", False)
 
 
-def _delivery_response(service, item_id, operation_id):
-    item = service.repository.get_item(item_id)
-    return {"operation": service.operation_for(item, operation_id), "item": view(item)}
-
-
 async def prepare(request, ctx):
     async def work(s):
         item_id = request.match_info["item_id"]
         body = await request.json()
-        op = await asyncio.to_thread(s.prepare, item_id, body["revision"])
-        return await asyncio.to_thread(_delivery_response, s, item_id, op["id"])
+        op = await asyncio.to_thread(s.delivery.prepare, item_id, body["revision"])
+        return await asyncio.to_thread(s.delivery.snapshot, item_id, op["id"])
 
     return await _run(request, ctx, work)
 
@@ -151,10 +146,10 @@ async def execute(request, ctx):
             request.match_info["item_id"],
             request.match_info["operation_id"],
         )
-        op, claimed = await asyncio.to_thread(s.claim, item_id, operation_id)
+        op, claimed = await asyncio.to_thread(s.delivery.claim, item_id, operation_id)
         if claimed:
             task = asyncio.create_task(
-                asyncio.to_thread(s.execute_claimed, item_id, operation_id)
+                asyncio.to_thread(s.delivery.execute_claimed, item_id, operation_id)
             )
             _tasks.add(task)
 
@@ -166,7 +161,7 @@ async def execute(request, ctx):
                     )
 
             task.add_done_callback(done)
-        return await asyncio.to_thread(_delivery_response, s, item_id, op["id"])
+        return await asyncio.to_thread(s.delivery.snapshot, item_id, op["id"])
 
     return await _run(request, ctx, work)
 
@@ -174,10 +169,9 @@ async def execute(request, ctx):
 async def operation_get(request, ctx):
     async def work(s):
         key = request.match_info["item_id"]
-        op = await asyncio.to_thread(
-            s.get_operation, key, request.match_info["operation_id"]
+        return await asyncio.to_thread(
+            s.delivery.snapshot, key, request.match_info["operation_id"]
         )
-        return await asyncio.to_thread(_delivery_response, s, key, op["id"])
 
     return await _run(request, ctx, work)
 
@@ -186,9 +180,9 @@ async def reconcile(request, ctx):
     async def work(s):
         key = request.match_info["item_id"]
         op = await asyncio.to_thread(
-            s.reconcile, key, request.match_info["operation_id"]
+            s.delivery.reconcile, key, request.match_info["operation_id"]
         )
-        return await asyncio.to_thread(_delivery_response, s, key, op["id"])
+        return await asyncio.to_thread(s.delivery.snapshot, key, op["id"])
 
     return await _run(request, ctx, work)
 

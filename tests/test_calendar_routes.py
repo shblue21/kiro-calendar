@@ -112,6 +112,39 @@ class CalendarRouteTest(unittest.IsolatedAsyncioTestCase):
             )
             self.assertEqual(stale.status, 409)
 
+    async def test_operation_get_returns_item_and_operation_from_one_read(self):
+        _, service, _ = external_calendar(self.tmp.name)
+        item = service.items.create(
+            {
+                **FIELDS,
+                "destination": {"connectionId": "primary", "calendarId": "a"},
+                "requestId": str(uuid.uuid4()),
+            }
+        )
+        key = item["id"]
+        with (
+            patch.object(routes, "_owner", AsyncMock(return_value=None)),
+            patch.object(
+                routes,
+                "Services",
+                return_value=SimpleNamespace(calendar=lambda: service),
+            ),
+        ):
+            prepared = await routes.prepare(
+                Request({"revision": item["revision"]}, item_id=key), self.ctx
+            )
+            self.assertEqual(prepared.status, 200)
+            body = json.loads(prepared.text)
+            request = Request(item_id=key, operation_id=body["operation"]["id"])
+            with patch.object(
+                service.repository, "get_item", wraps=service.repository.get_item
+            ) as read:
+                response = await routes.operation_get(request, self.ctx)
+                read.assert_called_once_with(key)
+            self.assertEqual(response.status, 200)
+            self.assertEqual(json.loads(response.text), body)
+            self.assertEqual(body["item"]["delivery"], body["operation"])
+
     async def test_lost_execute_response_is_recovered_without_second_provider_write(
         self,
     ):
@@ -124,7 +157,7 @@ class CalendarRouteTest(unittest.IsolatedAsyncioTestCase):
             }
         )
         key = item["id"]
-        op = service.prepare(key, item["revision"])
+        op = service.delivery.prepare(key, item["revision"])
         with (
             patch.object(routes, "_owner", AsyncMock(return_value=None)),
             patch.object(
