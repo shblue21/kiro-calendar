@@ -147,7 +147,8 @@ function CalendarWorkspace({
     loadRecords,
     loadConnection,
     loadPreferences,
-    changed,
+    recordChanged,
+    deliveryChanged,
     refresh,
   } = useCalendarData(rangeStart, rangeEnd, refreshTimezone, setFeedback);
   useEffect(() => {
@@ -227,7 +228,7 @@ function CalendarWorkspace({
     if (item.status === "confirmed" && item.destination.connectionId !== "crew") {
       openDelivery(item, true);
     } else setEditor(null);
-    await changed();
+    await recordChanged(item);
   }
   async function changeTrash(item: CalendarItem, action: "delete" | "restore") {
     // Block a second click before React renders the disabled buttons.
@@ -250,7 +251,7 @@ function CalendarWorkspace({
       } else {
         setFeedback(notice("common.eventRestored"));
       }
-      await changed();
+      await recordChanged(result.item);
     } finally {
       trashInFlight.current = false;
       setTrashBusy(false);
@@ -471,7 +472,7 @@ function CalendarWorkspace({
             timezone={timezone}
             startImmediately={editor.startImmediately}
             onClose={() => setEditor(null)}
-            onChanged={changed}
+            onChanged={deliveryChanged}
             onEdit={edit}
             deleteDisabled={trashBusy}
             onDelete={(item) => changeTrash(item, "delete")}
