@@ -90,6 +90,7 @@ function operation(value: unknown) {
     optionalText(value.sourceTitle) &&
     optionalText(value.calendarColor) &&
     optionalText(value.provider) &&
+    optionalText(value.verifiedAt) &&
     (value.verification == null ||
       (object(value.verification) && text(value.verification.state)))
   );

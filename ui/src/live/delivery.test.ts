@@ -9,6 +9,7 @@ function harness(
   beforeRead?: () => Promise<void>,
 ) {
   let revision = 1;
+  let nextVerification: Pick<Operation, "verifiedAt" | "verification"> | undefined;
   const operation = (id: string, state: Operation["state"] = "prepared") =>
     ({ id, state, confirmation: { mode } }) as Operation;
   const row = (op: Operation | null) =>
@@ -28,8 +29,15 @@ function harness(
     writes = 0;
   const calls: string[] = [],
     published: CalendarItem[] = [];
-  const reply = () =>
-    ({ item: structuredClone(server), operation: server.delivery }) as DeliveryResponse;
+  const reply = () => {
+    if (failure === "invalidResponse")
+      throw new NoticeError(notice("errors.invalidResponse"));
+    if (failure === "storageUnavailable") throw { status: 503 };
+    return {
+      item: structuredClone(server),
+      operation: server.delivery,
+    } as DeliveryResponse;
+  };
   function damageDelivery() {
     server.actions = [];
     server.delivery = {
@@ -59,9 +67,6 @@ function harness(
         if (failure === "capability_unavailable")
           throw { status: 409, body: JSON.stringify({ code: failure }) };
         if (failure === "prepare") throw Error("prepare response lost");
-        if (failure === "invalidResponse")
-          throw new NoticeError(notice("errors.invalidResponse"));
-        if (failure === "storageUnavailable") throw { status: 503 };
         return reply();
       },
       execute: async (id) => {
@@ -95,7 +100,12 @@ function harness(
           server = row(operation(nextId, "awaiting_confirmation"));
           throw { status: 409, body: JSON.stringify({ code: failure }) };
         }
+        if (nextVerification) {
+          server = row({ ...operation(id, "confirmed"), ...nextVerification });
+          nextVerification = undefined;
+        }
         if (failure === "reconcile") throw Error("verification failed");
+        if (failure === "capability_unavailable") throw { code: failure };
         return reply();
       },
     },
@@ -123,8 +133,11 @@ function harness(
       server = row(null);
     },
     damageDelivery,
-    complete: () => {
-      server = row(operation(nextId, "confirmed"));
+    verify: (verifiedAt: string, verification: Operation["verification"]) => {
+      nextVerification = { verifiedAt, verification };
+    },
+    complete: (verifiedAt?: string, verification?: Operation["verification"]) => {
+      server = row({ ...operation(nextId, "confirmed"), verifiedAt, verification });
     },
   };
 }
@@ -304,6 +317,115 @@ test("verification leaves a damaged save record to the recovery notice", async (
   assert.deepEqual(app.calls, ["read"]);
   assert.equal(app.session.state.item.delivery?.state, "unavailable");
   assert.equal(app.session.state.error, null);
+});
+
+test("only an unchanged confirmed save shows the no-update notice", async () => {
+  const app = harness();
+  await app.session.save();
+  await app.session.reconcile(app.session.state.item);
+  assert.equal(app.session.state.unchangedVerification, false);
+
+  app.complete();
+  await app.session.reconcile(app.session.state.item);
+  assert.equal(app.session.state.unchangedVerification, false);
+  app.calls.length = 0;
+  await app.session.reconcile(app.session.state.item);
+  assert.deepEqual(app.calls, ["read", "reconcile:fresh"]);
+  assert.equal(app.session.state.unchangedVerification, true);
+  assert.equal(app.session.state.error, null);
+
+  app.fail("reconcile");
+  await app.session.reconcile(app.session.state.item);
+  assert.equal(app.session.state.unchangedVerification, false);
+  assert.deepEqual(app.session.state.error, notice("errors.requestFailed"));
+});
+
+test("verification compares the displayed result even when the preflight read changed", async () => {
+  const app = harness();
+  const time = "2030-01-02T10:00:00+00:00";
+  app.complete(time, { state: "confirmed" });
+  await app.session.refresh();
+  await app.session.reconcile(app.session.state.item);
+  assert.equal(app.session.state.unchangedVerification, true);
+
+  app.complete(time, { state: "unknown" });
+  await app.session.reconcile(app.session.state.item);
+  assert.equal(app.session.state.unchangedVerification, false);
+  const changed = {
+    state: "unknown",
+    error: { code: "event_changed", message: "Event changed" },
+  };
+  app.complete(time, changed);
+  await app.session.reconcile(app.session.state.item);
+  assert.equal(app.session.state.unchangedVerification, false);
+  await app.session.reconcile(app.session.state.item);
+  assert.equal(app.session.state.unchangedVerification, true);
+
+  app.complete("2030-01-02T09:59:00+00:00", changed);
+  await app.session.reconcile(app.session.state.item);
+  assert.equal(app.session.state.unchangedVerification, false);
+});
+
+test("verification uses the final response when only the POST advances the result", async () => {
+  const app = harness();
+  app.complete("2030-01-02T10:00:00Z", { state: "confirmed" });
+  await app.session.refresh();
+  const verifiedAt = "2030-01-02T10:01:00Z";
+  for (const state of ["confirmed", "unknown"]) {
+    app.verify(verifiedAt, { state });
+    app.calls.length = 0;
+    await app.session.reconcile(app.session.state.item);
+    const current = app.session.state.item.delivery;
+    assert.ok(current?.state === "confirmed");
+    assert.equal(current.verifiedAt, verifiedAt);
+    assert.equal(current.verification?.state, state);
+    assert.equal(app.session.state.unchangedVerification, false);
+    assert.deepEqual(app.calls, ["read", "reconcile:fresh"]);
+  }
+});
+
+for (const [failure, expected] of [
+  ["reconcile", "errors.requestFailed"],
+  ["invalidResponse", "errors.invalidResponse"],
+  ["storageUnavailable", "errors.storageUnavailable"],
+] as const) {
+  test(`only a new verification clears ${expected} after recovery`, async () => {
+    const app = harness();
+    app.complete();
+    await app.session.refresh();
+    app.fail(failure);
+    app.verify("2030-01-02T10:00:00Z", { state: "unknown" });
+    app.calls.length = 0;
+    await app.session.reconcile(app.session.state.item);
+    assert.deepEqual(app.calls, ["read", "reconcile:fresh", "read"]);
+    assert.equal(app.session.state.error, null);
+    assert.equal(app.session.state.unchangedVerification, false);
+    const recovered = app.session.state.item.delivery;
+    assert.ok(recovered?.state === "confirmed");
+    assert.equal(recovered.verification?.state, "unknown");
+
+    await app.session.reconcile(app.session.state.item);
+    assert.deepEqual(app.session.state.error, notice(expected));
+    assert.equal(app.session.state.unchangedVerification, false);
+
+    app.verify("2030-01-02T10:01:00Z", { state: "confirmed" });
+    await app.session.reconcile(app.session.state.item);
+    const latest = app.session.state.item.delivery;
+    assert.ok(latest?.state === "confirmed");
+    assert.equal(latest.verification?.state, "confirmed");
+    assert.equal(app.session.state.error, null);
+    assert.equal(app.session.state.unchangedVerification, false);
+  });
+}
+
+test("a recovered verification does not clear a permission error", async () => {
+  const app = harness();
+  app.complete("2030-01-02T10:00:00Z", { state: "unknown" });
+  await app.session.refresh();
+  app.fail("capability_unavailable");
+  app.verify("2030-01-02T10:01:00Z", { state: "confirmed" });
+  await app.session.reconcile(app.session.state.item);
+  assert.deepEqual(app.session.state.error, notice("connections.permissionRequired"));
 });
 
 test("verification stops when the displayed operation has been replaced", async () => {

@@ -40,9 +40,8 @@ export function ExternalSavePanel({
   const base = `/api/apps/${name}/calendar/items/${item.id}/delivery`;
   const dialog = useRef<HTMLDialogElement>(null),
     started = useRef(false);
-  const [{ item: current, busy, checking, error }, setSnapshot] = useState(() =>
-    deliveryState(item),
-  );
+  const [{ item: current, busy, checking, unchangedVerification, error }, setSnapshot] =
+    useState(() => deliveryState(item));
   const [session] = useState(
     () =>
       new DeliverySession(
@@ -68,6 +67,7 @@ export function ExternalSavePanel({
   const state = current.delivery?.state;
   const verification = op?.verification;
   const unverified = !!verification && verification.state !== "confirmed";
+  const showVerification = !busy && !checking && !error && !unchangedVerification;
   useEffect(() => {
     dialog.current?.showModal();
     return () => dialog.current?.close();
@@ -125,9 +125,12 @@ export function ExternalSavePanel({
           {state === "awaiting_confirmation" && (
             <p>{confirmationPending(op?.confirmation)}</p>
           )}
-          {state === "confirmed" && (
+          {unchangedVerification && <p>{t("delivery.noUpdate")}</p>}
+          {state === "confirmed" && !unchangedVerification && (
             <p>
-              {unverified ? t("delivery.savedPreviously") : t("delivery.confirmed")}
+              {showVerification && !unverified
+                ? t("delivery.confirmed")
+                : t("delivery.savedPreviously")}
             </p>
           )}
           {state === "cancelled" && <p>{t("delivery.cancelled")}</p>}
@@ -142,13 +145,15 @@ export function ExternalSavePanel({
               {renderNotice(errorNotice(current.delivery.error))}
             </InlineError>
           )}
-          {unverified && verification.state !== "awaiting_confirmation" && (
-            <InlineError>
-              {verification.error
-                ? renderNotice(errorNotice(verification.error))
-                : t("delivery.eventChanged")}
-            </InlineError>
-          )}
+          {showVerification &&
+            unverified &&
+            verification.state !== "awaiting_confirmation" && (
+              <InlineError>
+                {verification.error
+                  ? renderNotice(errorNotice(verification.error))
+                  : t("delivery.eventChanged")}
+              </InlineError>
+            )}
         </div>
         {checking && <p role="status">{t("delivery.checking")}</p>}
         {error && <InlineError>{renderNotice(error)}</InlineError>}

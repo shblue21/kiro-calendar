@@ -152,6 +152,7 @@ export const en = {
     "This event changed. Review the latest details before saving again.",
   "common.checkingTheSaveResult": "Checking the save result.",
   "delivery.confirmed": "Save confirmed · verified in the external calendar.",
+  "delivery.noUpdate": "No new verification result is available. Try again shortly.",
   "delivery.savedPreviously":
     "This event was previously saved to the external calendar.",
   "delivery.cancelled": "External save cancelled.",

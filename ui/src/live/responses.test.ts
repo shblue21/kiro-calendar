@@ -156,6 +156,11 @@ test("malformed envelopes and invalid single responses are rejected", () => {
     [parseItemResponse, { item: { ...item, origin: null } }],
     [parseItemResponse, { item: { ...item, start: "not-a-time" } }],
     [parseItemResponse, { item: { ...item, notes: {} } }],
+    [
+      parseItemResponse,
+      { item: { ...item, delivery: { ...operation, verifiedAt: 1 } } },
+    ],
+    [parseDeliveryResponse, { item, operation: { ...operation, verifiedAt: {} } }],
     [parseConnectionsResponse, { connections: [{ ...connection, calendars: null }] }],
     [
       parseConnectionsResponse,

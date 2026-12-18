@@ -1,18 +1,20 @@
 import { notice, type Notice } from "../i18n/notice.ts";
 import { errorNotice } from "./api.ts";
-import type { CalendarItem, DeliveryResponse } from "./types.ts";
+import type { CalendarItem, DeliveryResponse, Operation } from "./types.ts";
 import { can } from "./types.ts";
 
 export type DeliveryState = {
   item: CalendarItem;
   busy: boolean;
   checking: boolean;
+  unchangedVerification: boolean;
   error: Notice | null;
 };
 export const deliveryState = (item: CalendarItem): DeliveryState => ({
   item,
   busy: false,
   checking: false,
+  unchangedVerification: false,
   error: null,
 });
 type Ports = {
@@ -24,6 +26,24 @@ type Ports = {
 
 function operationId(item: CalendarItem) {
   return item.delivery?.state === "unavailable" ? undefined : item.delivery?.id;
+}
+
+function isResponseFailure(error: Notice | null) {
+  return (
+    !!error &&
+    "key" in error &&
+    (error.key === "errors.requestFailed" ||
+      error.key === "errors.invalidResponse" ||
+      error.key === "errors.storageUnavailable")
+  );
+}
+
+function sameVerification(previous: Operation, current: Operation) {
+  return (
+    previous.verifiedAt === current.verifiedAt &&
+    previous.verification?.state === current.verification?.state &&
+    previous.verification?.error?.code === current.verification?.error?.code
+  );
 }
 
 /** One serialized session owns commands and observations. Transport failure is
@@ -71,8 +91,19 @@ export class DeliverySession {
       (this.recovery === "prepare" &&
         item.revision === previous.revision &&
         item.delivery?.state === "prepared");
+    const recoveredVerification =
+      isResponseFailure(this.commandError) &&
+      previous.delivery?.state === "confirmed" &&
+      item.delivery?.state === "confirmed" &&
+      previous.delivery.id === item.delivery.id &&
+      !!item.delivery.verification &&
+      !sameVerification(previous.delivery, item.delivery);
     this.recovery = null;
-    if (item.delivery?.state === "unavailable" || (changed && !keepError))
+    if (
+      item.delivery?.state === "unavailable" ||
+      recoveredVerification ||
+      (changed && !keepError)
+    )
       this.commandError = null;
     this.update({ item, checking: false, error: this.commandError });
     return item;
@@ -86,19 +117,14 @@ export class DeliverySession {
         : failure;
     if (key === "errors.staleEvent" || key === "errors.operationChanged")
       this.recovery = "conflict";
-    else if (
-      source === "prepare" &&
-      (key === "errors.requestFailed" ||
-        key === "errors.invalidResponse" ||
-        key === "errors.storageUnavailable")
-    )
+    else if (source === "prepare" && isResponseFailure(failure))
       this.recovery = "prepare";
     this.update({ checking: true });
     await this.read();
   }
   private async withBusy(action: () => Promise<unknown>) {
     if (this.state.busy) return;
-    this.update({ busy: true });
+    this.update({ busy: true, unchangedVerification: false });
     try {
       await action();
     } finally {
@@ -159,7 +185,14 @@ export class DeliverySession {
       if (!can(item, "reconcile")) return;
       this.update({ checking: true });
       const result = await this.ports.reconcile(item.delivery.id);
-      this.update({ item: result.item, checking: false });
+      const current = result.item.delivery;
+      // The preflight read may already contain a result the user hasn't seen.
+      const unchangedVerification =
+        reviewed.state === "confirmed" &&
+        current?.state === "confirmed" &&
+        reviewed.id === current.id &&
+        sameVerification(reviewed, current);
+      this.update({ item: result.item, checking: false, unchangedVerification });
     });
   }
 }

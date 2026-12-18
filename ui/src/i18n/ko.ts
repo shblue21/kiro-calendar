@@ -152,6 +152,7 @@ export const ko = {
     "일정이 변경되었습니다. 최신 내용을 확인한 뒤 다시 저장하세요.",
   "common.checkingTheSaveResult": "저장 결과를 확인하고 있습니다.",
   "delivery.confirmed": "저장 확인됨 · 외부 캘린더에서 다시 조회했습니다.",
+  "delivery.noUpdate": "새 확인 결과가 없습니다. 잠시 후 다시 확인해 주세요.",
   "delivery.savedPreviously": "외부 캘린더에 저장한 기록이 있습니다.",
   "delivery.cancelled": "외부 저장을 취소했습니다.",
   "delivery.failed": "외부 캘린더에 저장하지 못했습니다.",

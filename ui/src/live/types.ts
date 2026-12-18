@@ -109,6 +109,7 @@ export type Operation = {
   };
   event?: CalendarEvent;
   error?: { code: string; message: string };
+  verifiedAt?: string;
   verification?: { state: string; error?: { code?: string; message: string } };
 };
 
