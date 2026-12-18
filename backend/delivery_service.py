@@ -146,6 +146,9 @@ class DeliveryService:
         with self.repository.transaction():
             item = self.repository.get_item(item_id)
             op = self._operation_for(item, operation_id)
+            # A busy provider has no new evidence about the save.
+            if result["state"] == "awaiting_confirmation":
+                return op
             if result["state"] == "confirmed" and not matches_saved_event(
                 op, result["event"]
             ):
@@ -161,8 +164,6 @@ class DeliveryService:
                     self.repository.save_item(item)
                 return op
             state = result["state"]
-            if op["state"] == "unknown" and state == "awaiting_confirmation":
-                return op
             op.update(state=state, updatedAt=now())
             if state == "confirmed":
                 event = result["event"]
@@ -181,9 +182,12 @@ class DeliveryService:
         item = self.repository.get_item(item_id)
         require_action(item, "reconcile")
         op = self._operation_for(item, operation_id)
+        was_confirmed = op["state"] == "confirmed"
         binding = self.connections.get(op["target"]["connectionId"])
         binding.require("reconcile")
         if op["provider"] != binding.provider_key:
             raise CalendarError("connection_changed", "원래 공급자 연결을 확인하세요.")
         result = delivery_result(binding.adapter.reconcile(op))
-        return self._record_result(item_id, operation_id, result, verification=True)
+        return self._record_result(
+            item_id, operation_id, result, verification=was_confirmed
+        )

@@ -230,6 +230,66 @@ class CalendarTest(unittest.TestCase):
             {"kind": "system", "key": "appleLocal"},
         )
 
+    def test_busy_reconciliation_leaves_the_saved_record_untouched(self):
+        key = self.item["id"]
+        delivery = self.service.delivery
+        op = self.prepare()
+        delivery.claim(key, op["id"])
+        event = {
+            **op["payload"],
+            "eventId": "remote-1",
+            "calendarId": "a",
+            "allDay": False,
+            "recurring": False,
+        }
+        confirmed = {"state": "confirmed", "event": event}
+        changed = {
+            "state": "unknown",
+            "error": {"code": "event_changed", "message": "Changed"},
+        }
+        for previous, expected_state, expected_verification in [
+            (None, "awaiting_confirmation", None),
+            ({"state": "unknown"}, "unknown", None),
+            (confirmed, "confirmed", None),
+            (changed, "confirmed", changed),
+            (confirmed, "confirmed", confirmed),
+        ]:
+            with self.subTest(state=expected_state, verification=expected_verification):
+                if previous:
+                    self.provider.verify = previous
+                    delivery.reconcile(key, op["id"])
+                before = delivery.snapshot(key, op["id"])
+                self.assertEqual(before["operation"]["state"], expected_state)
+                self.assertEqual(
+                    before["operation"].get("verification"), expected_verification
+                )
+
+                self.provider.verify = {"state": "awaiting_confirmation"}
+                with patch.object(delivery.repository, "save_item") as save:
+                    result = delivery.reconcile(key, op["id"])
+                    save.assert_not_called()
+                self.assertEqual(result, before["operation"])
+                self.assertEqual(delivery.snapshot(key, op["id"]), before)
+
+    def test_reconciliation_started_before_confirmation_cannot_add_a_verification(self):
+        key = self.item["id"]
+        delivery = self.service.delivery
+        op = self.prepare()
+        delivery.claim(key, op["id"])
+
+        def finish_save_during_read(_):
+            delivery.execute_claimed(key, op["id"])
+            return {"state": "unknown"}
+
+        with patch.object(
+            self.provider, "reconcile", side_effect=finish_save_during_read
+        ):
+            result = delivery.reconcile(key, op["id"])
+        self.assertEqual(result["state"], "confirmed")
+        self.assertNotIn("verification", result)
+        self.assertNotIn("verifiedAt", result)
+        self.assertEqual(self.provider.created, 1)
+
     def test_stale_reconcile_cannot_undo_terminal_cancellation_or_failure(self):
         # A read started before completion cannot undo terminal cancellation/failure.
         for terminal in ["cancelled", "failed"]:

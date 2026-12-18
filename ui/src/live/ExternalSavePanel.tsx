@@ -66,6 +66,8 @@ export function ExternalSavePanel({
   );
   const op = current.delivery?.state === "unavailable" ? null : current.delivery;
   const state = current.delivery?.state;
+  const verification = op?.verification;
+  const unverified = !!verification && verification.state !== "confirmed";
   useEffect(() => {
     dialog.current?.showModal();
     return () => dialog.current?.close();
@@ -123,7 +125,11 @@ export function ExternalSavePanel({
           {state === "awaiting_confirmation" && (
             <p>{confirmationPending(op?.confirmation)}</p>
           )}
-          {state === "confirmed" && <p>{t("delivery.confirmed")}</p>}
+          {state === "confirmed" && (
+            <p>
+              {unverified ? t("delivery.savedPreviously") : t("delivery.confirmed")}
+            </p>
+          )}
           {state === "cancelled" && <p>{t("delivery.cancelled")}</p>}
           {state === "failed" && (
             <InlineError>
@@ -136,10 +142,10 @@ export function ExternalSavePanel({
               {renderNotice(errorNotice(current.delivery.error))}
             </InlineError>
           )}
-          {op?.verification && op.verification.state !== "confirmed" && (
+          {unverified && verification.state !== "awaiting_confirmation" && (
             <InlineError>
-              {op.verification.error
-                ? renderNotice(errorNotice(op.verification.error))
+              {verification.error
+                ? renderNotice(errorNotice(verification.error))
                 : t("delivery.eventChanged")}
             </InlineError>
           )}
