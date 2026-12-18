@@ -148,6 +148,8 @@ export const ko = {
   "common.closeSaveStatus": "저장 상태 닫기",
   "delivery.notSubmitted": "아직 외부 캘린더에 저장되지 않았습니다.",
   "delivery.reviewHint": "저장 준비가 완료되었습니다.",
+  "delivery.changedBeforeSave":
+    "일정이 변경되었습니다. 최신 내용을 확인한 뒤 다시 저장하세요.",
   "common.checkingTheSaveResult": "저장 결과를 확인하고 있습니다.",
   "delivery.confirmed": "저장 확인됨 · 외부 캘린더에서 다시 조회했습니다.",
   "delivery.cancelled": "외부 저장을 취소했습니다.",

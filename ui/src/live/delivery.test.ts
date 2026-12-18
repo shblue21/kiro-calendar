@@ -1,18 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DeliverySession } from "./delivery.ts";
+import { notice } from "../i18n/notice.ts";
 import type { CalendarItem, DeliveryResponse, Operation } from "./types.ts";
 
 function harness(
   mode: "app" | "provider" = "provider",
   beforeRead?: () => Promise<void>,
 ) {
+  let revision = 1;
   const operation = (id: string, state: Operation["state"] = "prepared") =>
     ({ id, state, confirmation: { mode } }) as Operation;
   const row = (op: Operation | null) =>
     ({
       id: "item",
-      revision: 1,
+      revision,
       delivery: op,
       actions:
         !op || ["prepared", "cancelled", "failed"].includes(op.state)
@@ -37,8 +39,9 @@ function harness(
         if (readsFail) throw Error("offline");
         return structuredClone(server);
       },
-      prepare: async () => {
+      prepare: async (expectedRevision) => {
         calls.push("prepare");
+        assert.equal(expectedRevision, server.revision);
         if (!server.actions.includes("submit")) throw Error("action_unavailable");
         server = row(operation(nextId));
         if (lose === "prepare") throw Error("prepare response lost");
@@ -85,11 +88,79 @@ function harness(
     replace: () => {
       nextId = "replacement";
     },
+    edit: () => {
+      revision++;
+      server = row(null);
+    },
+    damageDelivery: () => {
+      server.actions = [];
+      server.delivery = {
+        state: "unavailable",
+        error: { code: "delivery_unavailable", message: "Damaged save record" },
+      };
+    },
     complete: () => {
       server = row(operation(nextId, "confirmed"));
     },
   };
 }
+
+test("saving a changed item requires reviewing the latest revision first", async () => {
+  const app = harness();
+  app.edit();
+  await app.session.save();
+  assert.deepEqual(app.calls, ["read"]);
+  assert.equal(app.session.state.item.revision, 2);
+  assert.deepEqual(app.session.state.error, notice("delivery.changedBeforeSave"));
+  assert.equal(app.writes, 0);
+
+  await app.session.save();
+  assert.equal(app.writes, 1);
+  assert.equal(app.session.state.error, null);
+});
+
+test("verification leaves a damaged save record to the recovery notice", async () => {
+  const app = harness();
+  await app.session.save();
+  app.damageDelivery();
+  app.calls.length = 0;
+  await app.session.reconcile(app.session.state.item);
+  assert.deepEqual(app.calls, ["read"]);
+  assert.equal(app.session.state.item.delivery?.state, "unavailable");
+  assert.equal(app.session.state.error, null);
+});
+
+test("verification stops when the displayed operation has been replaced", async () => {
+  const app = harness();
+  await app.session.save();
+  app.replace();
+  app.complete();
+  app.calls.length = 0;
+  await app.session.reconcile(app.session.state.item);
+  assert.deepEqual(app.calls, ["read"]);
+  assert.deepEqual(app.session.state.error, notice("errors.operationChanged"));
+
+  await app.session.reconcile(app.session.state.item);
+  assert.deepEqual(app.calls, ["read", "read", "reconcile:replacement"]);
+  assert.equal(app.writes, 1);
+});
+
+test("verification uses the displayed operation even after a background refresh", async () => {
+  const app = harness();
+  await app.session.save();
+  const displayed = app.session.state.item;
+  app.replace();
+  app.complete();
+  await app.session.refresh();
+  app.calls.length = 0;
+
+  await app.session.reconcile(displayed);
+  assert.deepEqual(app.calls, ["read"]);
+  assert.deepEqual(app.session.state.error, notice("errors.operationChanged"));
+
+  await app.session.reconcile(app.session.state.item);
+  assert.deepEqual(app.calls, ["read", "read", "reconcile:replacement"]);
+});
 
 test("prepare, confirm and recover delivery without replaying an accepted write", async () => {
   const app = harness("app");

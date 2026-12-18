@@ -1,4 +1,4 @@
-import type { Notice } from "../i18n/notice.ts";
+import { notice, type Notice } from "../i18n/notice.ts";
 import { errorNotice } from "./api.ts";
 import type { CalendarItem, DeliveryResponse } from "./types.ts";
 import { can } from "./types.ts";
@@ -69,9 +69,13 @@ export class DeliverySession {
     });
   }
   async save() {
-    const reviewed = this.state.item.delivery;
+    const { revision, delivery: reviewed } = this.state.item;
     await this.run(async () => {
       const item = await this.read();
+      if (item.revision !== revision) {
+        this.update({ error: notice("delivery.changedBeforeSave") });
+        return;
+      }
       if (!can(item, "submit")) return;
       const prepared = await this.ports.prepare(item.revision);
       // Publish the operation identity before its execute request can leave.
@@ -85,15 +89,17 @@ export class DeliverySession {
       this.update({ item: result.item, checking: false });
     });
   }
-  async reconcile() {
+  async reconcile(displayed: CalendarItem) {
+    const reviewed = displayed.delivery;
+    if (!reviewed || reviewed.state === "unavailable") return;
     await this.run(async () => {
       const item = await this.read();
-      if (
-        !can(item, "reconcile") ||
-        !item.delivery ||
-        item.delivery.state === "unavailable"
-      )
+      if (item.delivery?.state === "unavailable") return;
+      if (item.delivery?.id !== reviewed.id) {
+        this.update({ error: notice("errors.operationChanged") });
         return;
+      }
+      if (!can(item, "reconcile")) return;
       this.update({ checking: true });
       const result = await this.ports.reconcile(item.delivery.id);
       this.update({ item: result.item, checking: false });

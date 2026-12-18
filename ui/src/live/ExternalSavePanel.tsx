@@ -185,7 +185,9 @@ export function ExternalSavePanel({
             <Btn
               disabled={busy}
               onClick={() =>
-                void perform(() => (checking ? session.refresh() : session.reconcile()))
+                void perform(() =>
+                  checking ? session.refresh() : session.reconcile(current),
+                )
               }
             >
               {checking
