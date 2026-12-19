@@ -161,6 +161,64 @@ def _result(
     return out
 
 
+def _get_schedule_context(services, arguments, caller):
+    arguments = arguments or {}
+    if not isinstance(arguments, dict):
+        raise DraftError("Context arguments must be an object")
+    context = services.conversation_schedule().context(caller, arguments.get("draftId"))
+    return _result(
+        "New save request ID below; retain it for retries. "
+        "This lookup is not consent. "
+        "Only register if the user clearly authorizes the exact event "
+        "in the conversation; otherwise continue or clarify.",
+        data=context,
+    )
+
+
+def _register_schedule(services, arguments, caller):
+    visible = services.calendar().storage.preferences()["showCrew"]
+    saved = services.conversation_schedule().register(arguments, caller)
+    if saved["item"].get("deletedAt"):
+        outcome = "deleted"
+        message = (
+            "This request was already saved and later deleted; it was NOT restored."
+        )
+    elif saved["replayed"]:
+        outcome = "replayed"
+        message = (
+            "This save was already processed. The current item is returned; "
+            "no new event was created or overwritten."
+        )
+    else:
+        outcome = "registered"
+        message = "Saved in Crew Calendar."
+    if not visible and outcome != "deleted":
+        message += (
+            " Crew Calendar display is currently hidden; "
+            "enable Show Crew Calendar in settings to see it."
+        )
+    message += (
+        " Open /apps/crew-calendar to review. "
+        "This call did not write an external calendar or create a reminder."
+    )
+    return _result(
+        message, data={"outcome": outcome, **saved, "calendarVisible": visible}
+    )
+
+
+def _create_schedule_draft(services, arguments, caller):
+    draft, duplicate = services.drafts.create(arguments or {}, caller)
+    if duplicate:
+        outcome = "duplicate"
+        message = "This draft already exists; no new draft was created."
+    else:
+        outcome = "created"
+        message = "Saved a local review draft."
+    return _result(
+        message, data={"outcome": outcome, "draft": draft, "duplicate": duplicate}
+    )
+
+
 def call_tool(services, params: dict[str, Any]) -> dict[str, Any]:
     name = params.get("name")
     if name not in (TOOL_NAME, CONTEXT_TOOL["name"], REGISTER_TOOL["name"]):
@@ -176,58 +234,13 @@ def call_tool(services, params: dict[str, Any]) -> dict[str, Any]:
         return _result(
             "NOT saved: the calling conversation could not be identified.", error=True
         )
+    arguments = params.get("arguments")
     try:
         if name == CONTEXT_TOOL["name"]:
-            arguments = params.get("arguments") or {}
-            if not isinstance(arguments, dict):
-                raise DraftError("Context arguments must be an object")
-            context = services.conversation_schedule().context(
-                caller, arguments.get("draftId")
-            )
-            return _result(
-                "New save request ID below; retain it for retries. This lookup is not consent. Only register if the user "
-                "clearly authorizes the exact event in the conversation; otherwise continue or clarify.",
-                data=context,
-            )
+            return _get_schedule_context(services, arguments, caller)
         if name == REGISTER_TOOL["name"]:
-            hidden = not services.calendar().storage.preferences()["showCrew"]
-            saved = services.conversation_schedule().register(
-                params.get("arguments"), caller
-            )
-            item, replayed = saved["item"], saved["replayed"]
-            removed = bool(item.get("deletedAt"))
-            return _result(
-                (
-                    "This request was already saved and later deleted; it was NOT restored."
-                    if removed
-                    else "This save was already processed. The current item is returned; no new event was created or overwritten."
-                    if replayed
-                    else "Saved in Crew Calendar."
-                )
-                + (
-                    " Crew Calendar display is currently hidden; enable Show Crew Calendar in settings to see it."
-                    if hidden and not removed
-                    else ""
-                )
-                + " Open /apps/crew-calendar to review. This call did not write an external calendar or create a reminder.",
-                data={
-                    "outcome": "deleted"
-                    if removed
-                    else "replayed"
-                    if replayed
-                    else "registered",
-                    **saved,
-                    "calendarVisible": not hidden,
-                },
-            )
-        draft, duplicate = services.drafts.create(params.get("arguments") or {}, caller)
-        outcome = "duplicate" if duplicate else "created"
-        return _result(
-            "Saved a local review draft."
-            if outcome == "created"
-            else "This draft already exists; no new draft was created.",
-            data={"outcome": outcome, "draft": draft, "duplicate": duplicate},
-        )
+            return _register_schedule(services, arguments, caller)
+        return _create_schedule_draft(services, arguments, caller)
     except CalendarError as exc:
         return _result(
             f"NOT saved ({exc.code}): {exc.message}",

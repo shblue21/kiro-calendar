@@ -250,12 +250,58 @@ class ConversationScheduleTest(unittest.TestCase):
             self.assertEqual(text_data, context["structuredContent"])
             args = {**FIELDS, "requestId": text_data["requestId"]}
             params = {"name": "register_schedule", "_meta": meta, "arguments": args}
-            saved = mcp.call_tool(self.services, params)
-            self.assertEqual(saved["structuredContent"]["outcome"], "registered")
-            self.assertEqual(
-                mcp.call_tool(self.services, params)["structuredContent"]["outcome"],
-                "replayed",
+
+            def register():
+                result = mcp.call_tool(self.services, params)
+                self.assertFalse(result["isError"])
+                data = result["structuredContent"]
+                self.assertEqual(json.loads(result["content"][1]["text"]), data)
+                return data, result["content"][0]["text"]
+
+            saved, message = register()
+            self.assertEqual(saved["outcome"], "registered")
+            self.assertFalse(saved["replayed"])
+            self.assertTrue(saved["calendarVisible"])
+            self.assertIn("Saved in Crew Calendar.", message)
+            self.assertNotIn("currently hidden", message)
+
+            self.services.calendar().preferences({"showCrew": False})
+            replay, message = register()
+            self.assertEqual(replay["outcome"], "replayed")
+            self.assertTrue(replay["replayed"])
+            self.assertEqual(replay["item"], saved["item"])
+            self.assertFalse(replay["calendarVisible"])
+            self.assertIn("already processed", message)
+            self.assertIn("currently hidden", message)
+
+            item = saved["item"]
+            removed = self.items.set_deleted(
+                item["id"], {"revision": item["revision"]}, True
             )
+            deleted, message = register()
+            self.assertEqual(deleted["outcome"], "deleted")
+            self.assertTrue(deleted["replayed"])
+            self.assertFalse(deleted["calendarVisible"])
+            self.assertEqual(deleted["item"], removed)
+            self.assertIn("NOT restored", message)
+            self.assertNotIn("currently hidden", message)
+
+    def test_mcp_duplicate_draft_reports_the_original_item(self):
+        params = {
+            "name": "create_schedule_draft",
+            "arguments": FIELDS,
+            "_meta": {"kirocrew.caller": {"schemaVersion": 1, **CALLER}},
+        }
+        first = mcp.call_tool(self.services, params)
+        repeated = mcp.call_tool(self.services, params)
+        self.assertFalse(first["isError"])
+        self.assertFalse(repeated["isError"])
+        data = repeated["structuredContent"]
+        self.assertEqual(data["outcome"], "duplicate")
+        self.assertTrue(data["duplicate"])
+        self.assertEqual(data["draft"], first["structuredContent"]["draft"])
+        self.assertIn("already exists", repeated["content"][0]["text"])
+        self.assertEqual(json.loads(repeated["content"][1]["text"]), data)
 
     def test_hook_only_supplies_conversation_guidance(self):
         self.services.settings.update(
