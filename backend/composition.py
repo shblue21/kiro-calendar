@@ -3,6 +3,7 @@
 from __future__ import annotations
 from pathlib import Path
 from .repository import JsonRepository
+from .calendar_storage import CalendarStorage
 from .settings import SettingsService
 from .application import DraftService
 from .hook_context import SuggestionContextService
@@ -11,13 +12,13 @@ from .hook_context import SuggestionContextService
 class Services:
     def __init__(self, data_dir: Path | str):
         self.repository = JsonRepository(data_dir)
+        self.calendar_storage = CalendarStorage(data_dir)
         self.settings = SettingsService(self.repository)
         self.drafts = DraftService(self.repository)
         self.contexts = SuggestionContextService(self.repository, self.settings)
 
     def calendar(self):
         from .calendar_service import CalendarService
-        from .calendar_storage import CalendarStorage
         from .apple_provider import AppleCalendarProvider
         from .calendar_connections import CalendarConnection, CalendarConnections
 
@@ -35,7 +36,7 @@ class Services:
         )
         return CalendarService(
             self.repository,
-            CalendarStorage(root),
+            self.calendar_storage,
             connections,
         )
 

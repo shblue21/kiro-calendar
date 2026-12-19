@@ -26,6 +26,7 @@ from runtime import load  # noqa: E402
 
 _domain = load("domain")
 DraftError = _domain.DraftError
+StorageUnavailable = _domain.StorageUnavailable
 CalendarError = load("calendar_domain").CalendarError
 _host = load("host")
 caller_from_meta, caller_from_host = _host.caller_from_meta, _host.caller_from_host
@@ -176,7 +177,11 @@ def _get_schedule_context(services, arguments, caller):
 
 
 def _register_schedule(services, arguments, caller):
-    visible = services.calendar().storage.preferences()["showCrew"]
+    try:
+        visible = services.calendar_storage.preferences()["showCrew"]
+    except StorageUnavailable:
+        visible = None
+
     saved = services.conversation_schedule().register(arguments, caller)
     if saved["item"].get("deletedAt"):
         outcome = "deleted"
@@ -192,11 +197,14 @@ def _register_schedule(services, arguments, caller):
     else:
         outcome = "registered"
         message = "Saved in Crew Calendar."
-    if not visible and outcome != "deleted":
-        message += (
-            " Crew Calendar display is currently hidden; "
-            "enable Show Crew Calendar in settings to see it."
-        )
+    if outcome != "deleted":
+        if visible is None:
+            message += " Could not check whether Crew Calendar is visible."
+        elif not visible:
+            message += (
+                " Crew Calendar display is currently hidden; "
+                "enable Show Crew Calendar in settings to see it."
+            )
     message += (
         " Open /apps/crew-calendar to review. "
         "This call did not write an external calendar or create a reminder."

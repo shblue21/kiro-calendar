@@ -261,7 +261,7 @@ class ConversationScheduleTest(unittest.TestCase):
             saved, message = register()
             self.assertEqual(saved["outcome"], "registered")
             self.assertFalse(saved["replayed"])
-            self.assertTrue(saved["calendarVisible"])
+            self.assertIs(saved["calendarVisible"], True)
             self.assertIn("Saved in Crew Calendar.", message)
             self.assertNotIn("currently hidden", message)
 
@@ -270,7 +270,7 @@ class ConversationScheduleTest(unittest.TestCase):
             self.assertEqual(replay["outcome"], "replayed")
             self.assertTrue(replay["replayed"])
             self.assertEqual(replay["item"], saved["item"])
-            self.assertFalse(replay["calendarVisible"])
+            self.assertIs(replay["calendarVisible"], False)
             self.assertIn("already processed", message)
             self.assertIn("currently hidden", message)
 
@@ -281,10 +281,61 @@ class ConversationScheduleTest(unittest.TestCase):
             deleted, message = register()
             self.assertEqual(deleted["outcome"], "deleted")
             self.assertTrue(deleted["replayed"])
-            self.assertFalse(deleted["calendarVisible"])
+            self.assertIs(deleted["calendarVisible"], False)
             self.assertEqual(deleted["item"], removed)
             self.assertIn("NOT restored", message)
             self.assertNotIn("currently hidden", message)
+
+    def registration_with_unreadable_preferences(self):
+        prefs = Path(self.tmp.name) / "calendar" / "preferences.json"
+        prefs.parent.mkdir(exist_ok=True)
+        prefs.write_text("{", encoding="utf-8")
+        return prefs, {
+            "name": "register_schedule",
+            "arguments": self.fields(),
+            "_meta": {"kirocrew.caller": {"schemaVersion": 1, **CALLER}},
+        }
+
+    def test_mcp_registration_and_replay_survive_unreadable_preferences(self):
+        prefs, params = self.registration_with_unreadable_preferences()
+        with patch.object(host, "app_active_for", return_value=True):
+
+            def register(outcome):
+                result = mcp.call_tool(self.services, params)
+                self.assertFalse(result["isError"])
+                data = result["structuredContent"]
+                self.assertEqual(data["outcome"], outcome)
+                self.assertIs(data["replayed"], outcome != "registered")
+                self.assertIsNone(data["calendarVisible"])
+                self.assertEqual(json.loads(result["content"][1]["text"]), data)
+                message = result["content"][0]["text"]
+                self.assertNotIn("currently hidden", message)
+                self.assertEqual("Could not check" in message, outcome != "deleted")
+                return data["item"]
+
+            item = register("registered")
+            self.assertEqual(register("replayed"), item)
+            removed = self.items.set_deleted(
+                item["id"], {"revision": item["revision"]}, True
+            )
+            self.assertEqual(register("deleted"), removed)
+            self.assertEqual(self.services.repository.items(), [removed])
+            self.assertEqual(prefs.read_text(encoding="utf-8"), "{")
+
+    def test_mcp_preference_failure_does_not_mask_a_write_failure(self):
+        _, params = self.registration_with_unreadable_preferences()
+        with (
+            patch.object(host, "app_active_for", return_value=True),
+            patch.object(
+                self.services.repository,
+                "save_item",
+                side_effect=StorageUnavailable("disk full"),
+            ),
+        ):
+            result = mcp.call_tool(self.services, params)
+        self.assertTrue(result["isError"])
+        self.assertIn("disk full", result["content"][0]["text"])
+        self.assertEqual(self.services.repository.items(), [])
 
     def test_mcp_duplicate_draft_reports_the_original_item(self):
         params = {
