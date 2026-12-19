@@ -109,8 +109,23 @@ struct SaveJournalTests {
             _ = try ledger.load()
             fatalError("Corrupt journal accepted")
         } catch {}
-        // Exercise the real reconcile entry point with a nonexistent calendar.
         let bridge = Bridge()
+        let seoul = TimeZone(identifier: "Asia/Seoul")!
+        let newYork = TimeZone(identifier: "America/New_York")!
+        let panama = TimeZone(identifier: "America/Panama")!
+        let instant = try date("2024-03-10T04:30:00Z")
+        check(bridge.dayString(instant, seoul) == "2024-03-10")
+        check(bridge.dayString(instant, newYork) == "2024-03-09")
+        check(bridge.dayString(instant, seoul) == "2024-03-10")
+        // New York and Panama share an offset until New York switches to DST.
+        let afterDST = try date("2024-03-11T04:30:00Z")
+        check(bridge.dayString(afterDST, newYork) == "2024-03-11")
+        check(bridge.dayString(afterDST, panama) == "2024-03-10")
+        // The calendar year can differ from the week-based year.
+        check(bridge.dayString(try date("2019-12-30T00:00:00Z"), seoul) == "2019-12-30")
+        check(bridge.iso(Date(timeIntervalSince1970: -0.25)) == "1969-12-31T23:59:59Z")
+
+        // Exercise the real reconcile entry point with a nonexistent calendar.
         bridge.dataRoot = root
         let id = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
         let journalPath = root.appendingPathComponent("native-ledger/" + id + ".json")

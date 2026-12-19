@@ -26,10 +26,6 @@ func date(_ value: String) throws -> Date {
     }
     return d
 }
-func iso(_ value: Date) -> String {
-    ISO8601DateFormatter().string(
-        from: Date(timeIntervalSince1970: floor(value.timeIntervalSince1970)))
-}
 func atomic(_ value: Object, at url: URL) throws {
     let data = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])
     try data.write(to: url, options: .atomic)
@@ -134,6 +130,8 @@ func nativeText(_ english: String, _ korean: String) -> String {
 @MainActor
 final class Bridge: NSObject, NSApplicationDelegate {
     let store = EKEventStore()
+    private lazy var isoFormatter = ISO8601DateFormatter()
+    private var dayFormatters: [TimeZone: DateFormatter] = [:]
     var request: Object = [:]
     var responseURL: URL!
     var dataRoot: URL!
@@ -253,13 +251,21 @@ final class Bridge: NSObject, NSApplicationDelegate {
             "color": calendarColor(c),
         ]
     }
-    func dayString(_ d: Date, _ zone: TimeZone) -> String {
-        let f = DateFormatter()
-        f.calendar = Calendar(identifier: .gregorian)
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = zone
-        f.dateFormat = "yyyy-MM-dd"
-        return f.string(from: d)
+    func iso(_ value: Date) -> String {
+        isoFormatter.string(
+            from: Date(timeIntervalSince1970: floor(value.timeIntervalSince1970)))
+    }
+    func dayString(_ date: Date, _ zone: TimeZone) -> String {
+        if let formatter = dayFormatters[zone] {
+            return formatter.string(from: date)
+        }
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = zone
+        formatter.dateFormat = "yyyy-MM-dd"
+        dayFormatters[zone] = formatter
+        return formatter.string(from: date)
     }
     func eventView(_ e: EKEvent) -> Object {
         let zone = e.timeZone ?? .current
