@@ -51,6 +51,9 @@ export function eventItems(
     const segmentStart = Math.max(+start, bounds.startMs),
       segmentEnd = Math.min(+end, bounds.endMs);
     if (!event.allDay && segmentEnd <= segmentStart) continue;
+    // Day segments ending at the day boundary use 24:00.
+    const needsSegmentLabels =
+      !event.allDay && (+start < bounds.startMs || +end >= bounds.endMs);
     rows.push({
       id: `event:${JSON.stringify([event.connectionId ?? null, event.calendarId, event.eventId, event.start, day])}`,
       occurrenceKey,
@@ -58,9 +61,9 @@ export function eventItems(
       title: event.title,
       start: event.allDay ? 0 : (segmentStart - bounds.startMs) / 60000,
       end: event.allDay ? undefined : (segmentEnd - bounds.startMs) / 60000,
-      timeLabels: event.allDay
-        ? undefined
-        : intervalLabels(segmentStart, segmentEnd, zone, bounds.endMs),
+      timeLabels: needsSegmentLabels
+        ? intervalLabels(segmentStart, segmentEnd, zone, bounds.endMs)
+        : interval.timeLabels,
       interval,
       allDay: event.allDay,
       source: "",
