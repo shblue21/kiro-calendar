@@ -161,15 +161,10 @@ function CalendarWorkspace({
     return () => window.clearInterval(timer);
   }, []);
   const showCrew = !preferencesLoading && preferences.showCrew;
-  const items = useMemo(
-    () =>
-      mergeCalendarItems(
-        calendarItems(records, weekStart, range, timezone, showCrew, connections),
-        events.flatMap((e) => eventItems(e, weekStart, range, timezone)),
-      ),
+  const recordItems = useMemo(
+    () => calendarItems(records, weekStart, range, timezone, showCrew, connections),
     [
       records,
-      events,
       weekStart,
       range.first,
       range.end,
@@ -178,6 +173,14 @@ function CalendarWorkspace({
       connections,
       language,
     ],
+  );
+  const externalItems = useMemo(
+    () => events.flatMap((e) => eventItems(e, weekStart, range, timezone)),
+    [events, weekStart, range.first, range.end, timezone, language],
+  );
+  const items = useMemo(
+    () => mergeCalendarItems(recordItems, externalItems),
+    [recordItems, externalItems],
   );
   const offset = Math.floor(dayOffset(dateKey(focusDate), weekStart) / 7);
   const wallClock = zonedInput(clock, timezone);
