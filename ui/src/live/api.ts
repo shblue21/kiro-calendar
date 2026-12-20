@@ -1,7 +1,7 @@
 import { helperErrorKey } from "../i18n/delivery.ts";
 import type { MessageKey } from "../i18n/index.ts";
 import type { Notice } from "../i18n/notice.ts";
-import { notice, NoticeError } from "../i18n/notice.ts";
+import { notice, NoticeError, renderNotice } from "../i18n/notice.ts";
 const errorKeys = {
   stale_event: "errors.staleEvent",
   request_conflict: "errors.requestConflict",
@@ -73,4 +73,24 @@ export function collectionNotice(errors: readonly unknown[]): Notice | null {
         : errorNotice(error);
     }),
   };
+}
+
+export function renderCalendarErrors(...errors: (Notice | null)[]) {
+  const seen = new Set<string>();
+  const messages = errors.flatMap((error) => {
+    if (!error) return [];
+    return "messages" in error ? error.messages : [error];
+  });
+  return messages
+    .filter((message) => {
+      if (!("key" in message) || message.key !== "errors.recordUnavailable")
+        return true;
+      const id = message.values.id;
+      if (typeof id !== "string") return true;
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    })
+    .map(renderNotice)
+    .join(" ");
 }

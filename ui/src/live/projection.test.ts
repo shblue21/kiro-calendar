@@ -4,7 +4,7 @@ import type { Connection } from "./types.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { civilDate } from "../calendar/dates.ts";
-import { calendarItems, eventItems } from "./projection.ts";
+import { calendarItems, eventItems, mergeCalendarItems } from "./projection.ts";
 import type { CalendarEvent, CalendarItem } from "./types.ts";
 const base = civilDate("2030-01-07");
 const event: CalendarEvent = {
@@ -300,6 +300,37 @@ test("external delivery placeholders are not local events and disappear after pr
     [0, 1],
   );
   assert.ok(remote.every((i) => i.itemId === d.id));
+});
+
+test("linked external events replace only their stale pending rows across days", () => {
+  const pending: CalendarItem = {
+    ...draft,
+    status: "confirmed",
+    destination: { connectionId: "apple-local", calendarId: "one" },
+  };
+  const range = { first: 0, end: 7 };
+  const records = calendarItems(
+    [pending, { ...pending, id: "other" }],
+    base,
+    range,
+    "Asia/Seoul",
+    true,
+  );
+  const external = eventItems(
+    { ...event, itemId: pending.id },
+    base,
+    range,
+    "Asia/Seoul",
+  );
+  assert.deepEqual(
+    mergeCalendarItems(records, external).map((i) => [i.storage, i.itemId, i.day]),
+    [
+      ["pending", "other", 0],
+      ["pending", "other", 1],
+      ["external", pending.id, 0],
+      ["external", pending.id, 1],
+    ],
+  );
 });
 
 test("calendar color follows the calendar while occurrence identity stays stable", () => {

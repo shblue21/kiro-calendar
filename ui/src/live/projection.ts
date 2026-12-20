@@ -137,3 +137,21 @@ export function calendarItems(
       }));
     });
 }
+
+export function mergeCalendarItems(
+  records: CalendarViewItem[],
+  external: CalendarViewItem[],
+) {
+  if (!external.length) return records;
+  // The provider can reflect a completed save before the next records refresh.
+  const linked = new Set<string>();
+  for (const { itemId } of external) {
+    if (itemId) linked.add(itemId);
+  }
+  return [
+    ...records.filter(
+      (item) => item.storage !== "pending" || !item.itemId || !linked.has(item.itemId),
+    ),
+    ...external,
+  ];
+}

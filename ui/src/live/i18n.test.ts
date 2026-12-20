@@ -12,7 +12,7 @@ import { resolveLocale, t } from "../i18n/index.ts";
 import { ko } from "../i18n/ko.ts";
 import { bindLanguageSource } from "../i18n/locale.ts";
 import { NoticeError, notice, renderNotice } from "../i18n/notice.ts";
-import { collectionNotice, errorNotice } from "./api.ts";
+import { collectionNotice, errorNotice, renderCalendarErrors } from "./api.ts";
 
 test("locale keys, substitutions and plural forms remain aligned", () => {
   assert.equal(resolveLocale("ko-KR"), "ko");
@@ -143,4 +143,18 @@ test("existing notices render in the current host language without leaking diagn
   } finally {
     unbind();
   }
+});
+
+test("calendar errors report each damaged record once and retain provider warnings", () => {
+  const first = { itemId: "first" },
+    second = { itemId: "second" };
+  const warning = { code: "events_truncated", limit: 10 };
+  assert.equal(
+    renderCalendarErrors(
+      collectionNotice([first]),
+      collectionNotice([first, second, warning]),
+      null,
+    ),
+    renderNotice(collectionNotice([first, second, warning])),
+  );
 });

@@ -14,7 +14,7 @@ import { t } from "./i18n/index.ts";
 import type { Notice } from "./i18n/notice.ts";
 import { notice, NoticeError, renderNotice } from "./i18n/notice.ts";
 import { useLocale } from "./i18n/useLocale";
-import { errorNotice } from "./live/api";
+import { errorNotice, renderCalendarErrors } from "./live/api";
 import { parseTimezoneResponse, parseItemResponse } from "./live/responses";
 import { useCalendarData } from "./live/useCalendarData";
 import { CalendarConnections } from "./live/CalendarConnections";
@@ -23,7 +23,7 @@ import { DraftList } from "./live/DraftList";
 import { EventEditor, type EventEditorState } from "./live/EventEditors";
 import { ActivityPage } from "./live/ActivityPage";
 import { ExternalSavePanel } from "./live/ExternalSavePanel";
-import { calendarItems, eventItems } from "./live/projection";
+import { calendarItems, eventItems, mergeCalendarItems } from "./live/projection";
 import type { CalendarItem } from "./live/types";
 import { can } from "./live/types";
 import { AlertCircle, Plus, RotateCcw, Settings2 } from "./platform/kiro/icons";
@@ -162,10 +162,11 @@ function CalendarWorkspace({
   }, []);
   const showCrew = !preferencesLoading && preferences.showCrew;
   const items = useMemo(
-    () => [
-      ...calendarItems(records, weekStart, range, timezone, showCrew, connections),
-      ...events.flatMap((e) => eventItems(e, weekStart, range, timezone)),
-    ],
+    () =>
+      mergeCalendarItems(
+        calendarItems(records, weekStart, range, timezone, showCrew, connections),
+        events.flatMap((e) => eventItems(e, weekStart, range, timezone)),
+      ),
     [
       records,
       events,
@@ -287,7 +288,7 @@ function CalendarWorkspace({
         {session?.startsWith("dashboard:") && (
           <Btn onClick={() => origin(session)}>{t("common.returnToConversation")}</Btn>
         )}
-        {draft && can(draft, "edit") && (
+        {item.storage !== "external" && draft && can(draft, "edit") && (
           <Btn onClick={() => edit(draft)}>
             {can(draft, "accept") ? t("common.reviewAndSave") : t("common.edit")}
           </Btn>
@@ -297,7 +298,7 @@ function CalendarWorkspace({
             {t("common.externalSaveStatus")}
           </Btn>
         )}
-        {draft && can(draft, "delete") && (
+        {item.storage !== "external" && draft && can(draft, "delete") && (
           <Btn
             danger
             disabled={trashBusy}
@@ -426,10 +427,7 @@ function CalendarWorkspace({
             (recordError || eventError || connectionError) && (
               <div className="cc-feedback cc-feedback--error" role="alert">
                 <AlertCircle size={16} aria-hidden="true" />
-                {[recordError, eventError, connectionError]
-                  .map(renderNotice)
-                  .filter(Boolean)
-                  .join(" ")}
+                {renderCalendarErrors(recordError, eventError, connectionError)}
                 <Btn disabled={refreshing} onClick={refresh}>
                   {t("common.checkAgain")}
                 </Btn>
