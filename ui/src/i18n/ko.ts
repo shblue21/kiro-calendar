@@ -272,8 +272,8 @@ export const ko = {
   "errors.ownerRequired": "계속하려면 소유자 대시보드에서 Calendar를 여세요.",
   "connections.appleLocal": "Apple Calendar · 이 Mac",
   "errors.eventsTruncated": {
-    one: "일정 {count}개까지만 표시됩니다. 전체 일정을 보려면 조회 기간을 줄이세요.",
-    other: "일정 {count}개까지만 표시됩니다. 전체 일정을 보려면 조회 기간을 줄이세요.",
+    one: "외부 캘린더 조회 한도인 {count}건에 도달했습니다. 조회 기간을 줄여 보세요.",
+    other: "외부 캘린더 조회 한도인 {count}건에 도달했습니다. 조회 기간을 줄여 보세요.",
   },
   "errors.eventsIncomplete":
     "일부 일정이 표시되지 않았습니다. 조회 기간을 줄이고 다시 확인하세요.",

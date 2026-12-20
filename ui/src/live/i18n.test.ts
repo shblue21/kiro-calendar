@@ -66,8 +66,8 @@ test("provider labels and weekdays follow the document language", () => {
   const partialWarning = collectionNotice([
     { code: "events_truncated", limit: 5000, calendarId: "test" },
   ]);
-  assert.match(renderNotice(partialWarning), /Only 5,000 events/);
-  assert.match(renderNotice(partialWarning), /Shorten the date range/);
+  assert.match(renderNotice(partialWarning), /limit of 5,000 external calendar events/);
+  assert.match(renderNotice(partialWarning), /Try a shorter date range/);
   assert.match(renderNotice(errorNotice({ code: "events_truncated" })), /Some events/);
   assert.match(
     renderNotice(errorNotice({ code: "calendar_missing" })),
@@ -92,8 +92,8 @@ test("provider labels and weekdays follow the document language", () => {
       connectionName({ kind: "system", key: "appleLocal" }),
       "Apple Calendar · 이 Mac",
     );
-    assert.match(renderNotice(partialWarning), /5,000개/);
-    assert.match(renderNotice(partialWarning), /조회 기간/);
+    assert.match(renderNotice(partialWarning), /외부 캘린더 조회 한도인 5,000건/);
+    assert.match(renderNotice(partialWarning), /조회 기간을 줄여/);
     assert.equal(t("calendar.eventCount", { count: 1 }), "1건");
     assert.equal(t("calendar.eventCount", { count: 3 }), "3건");
     assert.equal(

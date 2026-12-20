@@ -274,8 +274,9 @@ export const en = {
   "errors.ownerRequired": "Open Calendar in the owner dashboard to continue.",
   "connections.appleLocal": "Apple Calendar · This Mac",
   "errors.eventsTruncated": {
-    one: "Only {count} event is shown. Shorten the date range to see all events.",
-    other: "Only {count} events are shown. Shorten the date range to see all events.",
+    one: "Reached the limit of {count} external calendar event. Try a shorter date range.",
+    other:
+      "Reached the limit of {count} external calendar events. Try a shorter date range.",
   },
   "errors.eventsIncomplete":
     "Some events are not shown. Shorten the date range and try again.",
