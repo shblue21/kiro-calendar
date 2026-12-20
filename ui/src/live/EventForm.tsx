@@ -4,7 +4,7 @@ import { Input } from "@kirocrew/app-sdk/ui";
 import { defaultEventWallTimes, type EventTimes } from "../calendar/creation";
 import { Btn, Badge } from "@kirocrew/app-sdk/ui";
 import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { CivilDate } from "../calendar/dates.ts";
 import { editTime, resolveTime, rezoneTime, timeSelection } from "../calendar/time";
 import { t } from "../i18n/index.ts";
@@ -97,12 +97,29 @@ export function EventForm({
     [error, setError] = useState<Notice | null>(null),
     [leave, setLeave] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
+  const titleInput = useRef<HTMLInputElement>(null);
   const submitting = useRef(false);
   const dirty = targetChanged || JSON.stringify(values) !== JSON.stringify(initial);
-  useEffect(() => {
-    dialog.current?.showModal();
-    return () => dialog.current?.close();
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    if (!element) return;
+    if (titleInput.current) titleInput.current.autofocus = true;
+    element.showModal();
+    return () => element.close();
   }, []);
+  useLayoutEffect(() => {
+    if (!dirty && !busy) return;
+    // Repeated Escape can trigger a non-cancelable dialog close, even during a save.
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+      const active = document.activeElement;
+      if (active !== document.body && !dialog.current?.contains(active)) return;
+      event.preventDefault();
+      if (!submitting.current) setLeave(true);
+    };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [dirty, busy]);
   const close = (discard = false) => {
     if (submitting.current) return;
     if (dirty && !discard) setLeave(true);
@@ -177,7 +194,7 @@ export function EventForm({
             <label className="cc-field">
               {t("common.title")}
               <Input
-                autoFocus
+                ref={titleInput}
                 required
                 value={values.title}
                 onChange={(e) => set("title", e.target.value)}
@@ -213,7 +230,14 @@ export function EventForm({
           {leave && (
             <div className="cc-editor-confirm" role="alert">
               <p>{t("common.discardYourUnsavedChanges")}</p>
-              <Btn type="button" disabled={busy} onClick={() => setLeave(false)}>
+              <Btn
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setLeave(false);
+                  titleInput.current?.focus();
+                }}
+              >
                 {t("common.keepEditing")}
               </Btn>
               <Btn type="button" danger disabled={busy} onClick={() => close(true)}>
