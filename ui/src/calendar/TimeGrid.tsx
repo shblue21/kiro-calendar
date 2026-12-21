@@ -81,7 +81,15 @@ export function TimeGrid({
         style={{ "--cc-day-columns": dates.length } as CSSProperties}
       >
         <div className="cc-grid-head">
-          <div className="cc-grid-corner" />
+          <div className="cc-grid-corner">
+            {isCurrentPeriod && (
+              <>
+                {t("common.now")}
+                <br />
+                {zonedInput(referenceTime.instant, timezone).slice(11)}
+              </>
+            )}
+          </div>
           {dates.map((date, i) => (
             <button
               type="button"
@@ -233,12 +241,7 @@ export function TimeGrid({
                       elapsedMinute(referenceTime.instant, timelines[day]),
                     ),
                   }}
-                >
-                  <span>
-                    {t("common.now")}
-                    {zonedInput(referenceTime.instant, timezone).slice(11)}
-                  </span>
-                </div>
+                />
               )}
             </div>
           ))}
