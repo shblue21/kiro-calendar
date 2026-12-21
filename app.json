@@ -2,7 +2,7 @@
   "name": "crew-calendar",
   "version": "0.1.4",
   "displayName": "Calendar",
-  "description": "Add events from chat. Tell Crew, “Schedule a design review for Friday from 2 to 3 pm.” If the time might change, ask for a draft instead. Both link back to the original chat. On a Mac, you can also view your Apple calendars and choose where to save new events.",
+  "description": "Save events or drafts from chat, both linked to the original conversation. Tell Crew, “Schedule a design review for Friday from 2 to 3 pm.” If the time might change, ask for a draft instead. On a Mac, you can also view your Apple calendars and choose one when adding an event in the app.",
   "highlights": [
     "Click an empty time slot to add an event",
     "Edit a draft's title, time, or notes before saving it as an event",
