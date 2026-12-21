@@ -2,26 +2,31 @@
   "name": "crew-calendar",
   "version": "0.1.3",
   "displayName": "Calendar",
-  "description": "A calendar inside Crew. When you settle on a time in chat, Crew can save the event here, and you can add or edit events yourself. On macOS it also shows your Apple Calendar events.",
+  "description": "Add events from chat. Tell Crew, “Schedule a design review for Friday from 2 to 3 pm.” If the time might change, ask for a draft instead. Both link back to the original chat. On a Mac, you can also view your Apple calendars and choose where to save new events.",
   "highlights": [
-    "Save an event from chat once you and Crew agree on a time",
-    "Ask for a draft to keep an event for later, then review and edit it in Saved drafts",
-    "Browse by day, week, month, year or list",
-    "Restore deleted events from History",
-    "Get scheduling suggestions in the conversations you pick, saved only after you agree",
-    "On macOS 14 or later, see Apple Calendar events and confirm each new save in a native window"
+    "Click an empty time slot to add an event",
+    "Edit a draft's title, time, or notes before saving it as an event",
+    "Choose which chats get scheduling suggestions. You decide what to save.",
+    "Browse by day, week, month, or year, or switch to list view",
+    "Search titles and descriptions within the dates you're viewing",
+    "Undo a deletion or restore a Crew event later from History"
   ],
   "useCases": [
-    "Keep the times you agree on in Crew chats as calendar events, and plan your week in the same window."
+    "Open the release chat from your calendar to check what's shipping before you deploy.",
+    "Keep a meeting in Saved drafts until everyone agrees on a time.",
+    "Check your work and personal Apple calendars together before saying yes to a meeting."
   ],
   "configuration": [
-    "No account or sign-in is required.",
-    "For scheduling suggestions, register the hook shown in Calendar under Agent features → Hooks. Remove it before uninstalling.",
-    "Apple Calendar is optional. It requires macOS 14 or later and Xcode Command Line Tools or Xcode.",
-    "The installer builds the helper locally when the tools are available. Calendar asks for access when you connect."
+    "You don't need a separate calendar account. Events you add from chat stay in Crew Calendar.",
+    "For suggestions, copy the command in Calendar settings to Agent features → Hooks, then pick your chats. Remove the hook before uninstalling.",
+    "The Apple Calendar connection requires macOS 14 or later and Xcode Command Line Tools or Xcode. The Kiro Crew App Store builds the helper on your Mac during installation.",
+    "Allow full calendar access when you connect. Approve each Apple Calendar save on the Mac running Crew."
   ],
   "tags": [
     "calendar",
+    "scheduling",
+    "events",
+    "apple calendar",
     "productivity"
   ],
   "ui": {
