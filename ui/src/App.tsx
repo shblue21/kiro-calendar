@@ -29,6 +29,10 @@ import { can } from "./live/types";
 import { AlertCircle, Plus, RotateCcw, Settings2 } from "./platform/kiro/icons";
 import { ProposalSettings } from "./settings/ProposalSettings";
 import styles from "./styles.css?inline";
+
+const TIMEZONE_RETRY_MS = 4000;
+const MAX_TIMEZONE_RETRIES = 4;
+
 type EditorState = { key: string } & (
   | EventEditorState
   | { kind: "delivery"; item: CalendarItem; startImmediately: boolean }
@@ -41,32 +45,53 @@ export default function CalendarApp() {
   const [zone, setZone] = useState(""),
     [error, setError] = useState<Notice | null>(null);
   const timezoneSequence = useRef(0);
-  const refreshTimezone = useCallback(async () => {
-    const seq = ++timezoneSequence.current;
-    try {
-      const { timezone } = parseTimezoneResponse(
-        await api.current.get(`/api/apps/${name}/calendar/timezone`),
-      );
-      if (seq === timezoneSequence.current) {
-        setZone(timezone);
-        setError(null);
+  const refreshTimezone = useCallback(
+    async (retry?: () => void) => {
+      const seq = ++timezoneSequence.current;
+      try {
+        const { timezone } = parseTimezoneResponse(
+          await api.current.get(`/api/apps/${name}/calendar/timezone`),
+        );
+        if (seq === timezoneSequence.current) {
+          setZone(timezone);
+          setError(null);
+        }
+        return timezone;
+      } catch (error) {
+        const loadError = notice("timezone.loadError");
+        const notFound =
+          error instanceof Error && "status" in error && error.status === 404;
+        if (seq === timezoneSequence.current) {
+          if (retry && notFound) retry();
+          else setError(loadError);
+        }
+        throw new NoticeError(loadError);
       }
-      return timezone;
-    } catch {
-      const loadError = notice("timezone.loadError");
-      if (seq === timezoneSequence.current) setError(loadError);
-      throw new NoticeError(loadError);
-    }
-  }, [name]);
+    },
+    [name],
+  );
   useEffect(() => {
     if (zone) return;
-    const handleFocus = () => {
-      void refreshTimezone().catch(() => {});
+    // Crew can load the updated UI before it registers the new timezone route.
+    let attempts = 0;
+    let timer: number | undefined;
+    const retry = () => {
+      timer = window.setTimeout(load, TIMEZONE_RETRY_MS);
     };
-    handleFocus();
-    window.addEventListener("focus", handleFocus);
-    return () => window.removeEventListener("focus", handleFocus);
-  }, [refreshTimezone, zone]);
+    const load = () => {
+      window.clearTimeout(timer);
+      const canRetry = !error && attempts < MAX_TIMEZONE_RETRIES;
+      attempts++;
+      void refreshTimezone(canRetry ? retry : undefined).catch(() => {});
+    };
+    if (error) window.addEventListener("focus", load);
+    else load();
+    return () => {
+      timezoneSequence.current++;
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", load);
+    };
+  }, [refreshTimezone, zone, error]);
   if (!zone)
     return (
       <div className="cc-calendar">
