@@ -4,7 +4,7 @@
 
 <h1 align="center">Crew Calendar</h1>
 
-<p align="center">Create events, agree on a time in chat, or keep a draft for later.</p>
+<p align="center">Schedule an event in a <a href="https://github.com/kirodotdev/KiroCrew">Kiro Crew</a> chat, then jump back to the conversation from your calendar.</p>
 
 <p align="center">
   <a href="https://github.com/shblue21/kiro-calendar/actions/workflows/ci.yml"><img src="https://github.com/shblue21/kiro-calendar/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="#install-from-source">Install</a> ·
+  <a href="#install">Install</a> ·
   <a href="USER_GUIDE.md">User guide</a> ·
   <a href="DEVELOPMENT.md">Development</a>
 </p>
@@ -22,63 +22,62 @@
   <img src="assets/readme/calendar-week.png" alt="Crew Calendar week view with sample events and a saved draft" width="960">
 </p>
 
-<p align="center">A calendar for <a href="https://github.com/kirodotdev/KiroCrew">Kiro Crew</a>. No external account required.</p>
+In a regular Crew chat, try “Schedule a design review for Friday from 2 to 3 pm.” On Friday, open the event and choose **Return to conversation** to pick up where you left off.
 
 <details>
 <summary>Watch a conversation become an event</summary>
 
-![A real conversation suggests rehearsal time, the user agrees, and the saved event appears in Crew Calendar](assets/readme/conversation-demo.gif)
+![Crew suggests a rehearsal time, the user agrees, and the event appears in Crew Calendar](assets/readme/conversation-demo.gif)
 
-Recorded with a demo conversation and test event. The replies and event save are real; pauses have been shortened.
+Recorded with a test event. The conversation is real, with a few pauses shortened.
 
 </details>
 
-## What it does
+## Install
 
-- Browse events by day, week, month, year or list. Edit Crew events and restore deleted ones.
-- Enable scheduling suggestions for selected conversations. Suggested events are saved only after you agree.
-- On macOS, view Apple Calendar events and confirm new saves in a native window.
+Crew Calendar runs on macOS and Linux without a separate calendar account.
 
-This preview supports macOS and Linux. The optional [Apple Calendar connection](MACOS_HELPER.md) requires macOS 14 or later and Swift build tools.
+### From the Kiro Crew App Store
 
-## Install from source
+1. Open **Apps > Discover** and search for **Calendar** by Jihun Kim.
+2. Choose **Install** and review the permissions and trust prompt.
+3. If Calendar is disabled, enable it in **Apps > Library**. Then open **Calendar** from the sidebar.
 
-You need Kiro Crew and Node.js 22.18 or later.
+To [connect Apple Calendar](MACOS_HELPER.md), you'll need macOS 14 or later. Install Xcode Command Line Tools or Xcode on the Mac running Crew before you install Calendar from the store. Crew builds the helper on that Mac.
 
-From the repository root:
+### Install from source
+
+With Kiro Crew and Node.js 22.18 or later installed, run these commands from the repository root.
 
 ```sh
 npm ci --ignore-scripts
 npm --prefix ui ci --ignore-scripts
 npm run package
-# Optional on macOS. Local folder installs do not run setup.onInstall.
+# Optional on macOS. Local folder installs skip the helper build.
 npm run build:native
 kirocrew app install "$PWD/.build/crew-calendar"
 ```
 
-In Crew, open **Settings > Security > Trusted apps** and allow `crew-calendar` to run. Then enable it:
-
-```sh
-kirocrew app enable crew-calendar
-```
-
-Open **Calendar** in the sidebar. See [installation and updates](USER_GUIDE.md#installation-and-updates) for details.
+Enable Calendar in **Apps > Library** and review the trust prompt if it appears. If you've already trusted Calendar, you can enable it with `kirocrew app enable crew-calendar` instead.
 
 ## Use Calendar
 
-Choose **Add event**, enter a title and start/end times, then save to **Crew Calendar**. Select an event to edit or delete it. Restore deleted events with **Undo** or **History > Deleted events > Restore**.
+- Click an empty time slot or choose **Add event**. Pick a calendar under **Save to calendar**.
+- If the time might change, ask Crew to keep a draft. Open **Saved drafts > Review and edit** when you're ready to confirm it.
+- Browse by day, week, month or year, or switch to a list. You can search titles and descriptions within the dates you're viewing.
+- Deleted a Crew event by mistake? Choose **Undo** or restore it later from **History > Deleted events**.
 
-With Calendar enabled, you can also ask Crew to save an event in a regular conversation. Explicit save requests count as confirmation; automatic suggestions need [separate setup](USER_GUIDE.md#enable-suggestions). To keep an event for later, ask for a draft and open **Saved drafts > Review and edit**.
+You can [turn on scheduling suggestions](USER_GUIDE.md#enable-suggestions) for individual chats. Crew waits for your approval before saving a suggested event.
 
-For Apple Calendar, [connect the Mac running Crew](USER_GUIDE.md#connect-apple-calendar) and confirm each save there. Existing Apple Calendar events must be edited in their original calendar.
+On a Mac, you can [show Apple Calendar events](USER_GUIDE.md#connect-apple-calendar) alongside Crew events. Each new Apple Calendar save needs your confirmation on that Mac.
 
-Crew events stay in this installation and do not sync between installations. The app does not create recurring or all-day events or send reminders. See [supported behavior](USER_GUIDE.md#supported-behavior) for the full limits.
+Crew events stay in this installation. Calendar doesn't send reminders or create recurring or all-day events. See [supported behavior](USER_GUIDE.md#supported-behavior) for details.
 
 ## More help
 
-- [User guide](USER_GUIDE.md): calendar settings, conversation suggestions, drafts and Apple Calendar.
-- [Troubleshooting](USER_GUIDE.md#troubleshooting) and [data and permissions](USER_GUIDE.md#data-and-permissions).
-- [Development](DEVELOPMENT.md): tests, builds, CI and code structure.
+- [Installation and updates](USER_GUIDE.md#installation-and-updates)
+- [Troubleshooting](USER_GUIDE.md#troubleshooting) and [data and permissions](USER_GUIDE.md#data-and-permissions)
+- [Development](DEVELOPMENT.md)
 
 ## License
 

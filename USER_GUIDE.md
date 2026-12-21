@@ -4,71 +4,86 @@
 
 ## Installation and updates
 
-To install Calendar from source, follow [Install from source](README.md#install-from-source) in the README.
+[Install Calendar from the Kiro Crew App Store or from source](README.md#install). Once enabled, **Calendar** appears in the sidebar at `/apps/crew-calendar`.
 
-After installation and enabling, open **Calendar** in the sidebar. Its route is `/apps/crew-calendar`.
+If you see `app_execution_denied`, open **Apps > Library**, enable Calendar, and review its trust prompt. You don't need to allow all third-party apps.
 
-Always install `.build/crew-calendar`, not the repository root. The package contains the runtime files; the installer does not filter files using `.gitignore`. If installation succeeds but activation reports `app_execution_denied`, check the app-specific trust setting.
+### Updating Calendar
 
-For an existing installation, use Crew's app update action with `.build/crew-calendar` as the source. Updates that add API permissions may require disabling and re-enabling Calendar.
+- **App Store installation.** Open Calendar's listing in Crew and choose **Update** when it's available.
+- **Local installation.** Repeat the [build steps](README.md#install-from-source) through `npm run package`. If you use Apple Calendar, run `npm run build:native` again. With Crew running, enter this command from the repository root.
 
-If you use Apple Calendar, see [helper setup and recovery](MACOS_HELPER.md). macOS may ask for access again after an update.
+  ```sh
+  kirocrew app update crew-calendar --source "$PWD/.build/crew-calendar"
+  ```
+
+Always point the local installer at `.build/crew-calendar`. Installing the repository root would also copy development files, including files listed in `.gitignore`.
+
+Finish any pending Apple Calendar saves before updating. Crew keeps your events, drafts and settings. If the update adds API permissions, you may need to disable and re-enable Calendar. macOS may ask for calendar access again. See [helper setup and recovery](MACOS_HELPER.md).
 
 ## Create your first event
 
-1. Choose **Add event**.
-2. Enter a title, start time and end time.
-3. Leave **Save to calendar** set to **Crew Calendar**, then choose **Save**.
+1. Choose **Add event** or click an empty time slot to fill in the start time.
+2. Enter a title and check the start and end times.
+3. Under **Save to calendar**, choose **Crew Calendar**, then **Save**.
 
-Select the event to edit its details or delete it. Deletion can be undone immediately with **Undo**, or later through **History > Deleted events > Restore**.
+Select the event to edit or delete it. If you delete it by mistake, choose **Undo**. Later, you can open **History**, expand **Deleted events** and choose **Restore**.
 
-Use the date picker to jump to a date. Clicking an empty time slot opens an editor with that time filled in. Search and display filters apply to the current view.
+Use the date picker to jump to a date. Search only covers the dates on screen. If you're not sure when the event was, switch to a wider view.
 
-Times use the system time zone of the machine running Crew. During daylight-saving transitions, repeated times require an explicit UTC offset, and nonexistent times cannot be saved. If the system time zone changes while you are editing, review the updated times before saving.
+Calendar uses the time zone of the machine running Crew. When the clocks go back, choose the UTC offset for any time that occurs twice. Calendar won't accept a time the clocks skip over. If the system time zone changes while you're editing, check the updated times before saving.
 
-Crew events remain in this Crew installation after you close the app. They do not sync between Crew installations, and the app does not send reminders.
+Crew events stay in this installation. They don't sync between Crew installations, and Calendar doesn't send reminders.
 
 ## Schedule from a conversation
 
-You can explicitly ask Crew to register an event in a regular conversation while Calendar is enabled. Automatic suggestions are optional and need separate setup.
+In a regular Crew chat, try “Add a release review to my calendar on Friday from 2 to 3 pm.” An explicit request like this counts as confirmation. You can ask Crew to save an event even when scheduling suggestions are off.
+
+Events you add from chat go to **Crew Calendar**. Open an event and choose **Return to conversation** to pick up the discussion. You can edit the event in Crew, but you can't move it to Apple Calendar later.
+
+### Keep a draft
+
+If the time is tentative, ask Crew to keep a draft. In **Saved drafts**, choose **Original conversation** to reread the discussion or **Review and edit** to change the details.
+
+- **Save draft changes** keeps the draft for later.
+- To put it on your Crew calendar, select **Crew Calendar** under **Save to calendar** and choose **Save as event**.
+- To save it to [Apple Calendar](#connect-apple-calendar), choose a writable Apple calendar and select **Confirm on Mac**.
+
+Saving the draft as an event keeps its link to the original conversation. Crew only creates a saved draft when you ask for one.
 
 ### Enable suggestions
 
 1. Open **Calendar settings > Event suggestions in conversations**.
-2. If setup is required, expand **Connect suggestions**. In Crew's agent features, add the displayed command as a `UserPromptSubmit` hook. Name it `Crew Calendar · schedule suggestions`, leave the condition empty, enable it and set a five-second timeout.
-3. Return to Calendar and choose **Refresh settings**.
-4. Expand **Enabled conversations**, select a conversation and choose **Add**. Turn suggestions on.
+2. If setup is required, expand **Connect suggestions** and copy the command shown there.
+3. In Crew's **Agent features > Hooks**, add the command as a `UserPromptSubmit` hook named `Crew Calendar · schedule suggestions`. Leave the condition empty, set a five-second timeout and enable the hook.
+4. Return to Calendar and choose **Refresh settings**.
+5. Expand **Enabled conversations**, select a conversation and choose **Add**. Turn suggestions on.
 
-Suggestions apply from the next message in selected regular conversations and may use additional tokens. Private, temporary and subagent conversations are excluded. You can turn suggestions off without disabling explicit registration requests.
+Suggestions start with your next message in each selected chat and may use additional tokens. Private, temporary and subagent conversations are excluded.
 
-Crew should show the title, exact date, start/end times and destination before asking you to agree. You can accept, change the time or decline. When you explicitly ask Crew to register an event, Crew treats that request as confirmation to save it. Ignoring or declining a suggestion does not save an event.
-
-Chat registration saves to **Crew Calendar**. Use Calendar's editor to change a registered event or save to Apple Calendar.
-
-### Keep a draft
-
-Ask Crew to keep an event as a draft for later review. Open **Saved drafts > Review and edit**, then choose:
-
-- **Save draft changes** to keep editing later.
-- **Save as event** to accept it into Crew Calendar.
-
-Saving a draft as an event updates the existing draft and keeps its link to the original conversation. Automatic suggestions do not create saved drafts.
+Crew should show the title, date, start and end times, and destination before asking you to agree. You can accept, suggest a different time or decline. If you decline or ignore the suggestion, Crew doesn't save an event.
 
 ## Connect Apple Calendar
 
-The connection uses the Mac running Crew, including when you access Crew remotely from another device.
+You'll need macOS 14 or later and the [calendar helper](MACOS_HELPER.md) on the Mac running Crew. If you use Crew from another device, the permission and save prompts still appear on that Mac.
 
 1. Open **Calendar settings > External calendar connections > Connect calendar**.
-2. Review the macOS request for full calendar access. This access is required to read existing events.
-3. Select the calendars you want to display. Set a default save destination separately if needed.
-4. Add an event or open a saved draft, then choose a writable calendar under **Save to calendar**.
-5. Choose **Confirm on Mac**. Review the contents and destination in the native window, then choose **Save to this calendar**.
+2. Allow full calendar access when macOS asks.
+3. Select the calendars you want to see. You can set a default save destination separately.
+4. Add a new event or open a saved draft. Under **Save to calendar**, choose an Apple calendar you can write to.
+5. Choose **Confirm on Mac**. Check the details and the destination in the Mac window, then choose **Save to this calendar**.
 
-A confirmed save means EventKit returned a matching event. It does not confirm synchronization to iCloud or another device. Existing external events must be edited or deleted in their original calendar.
+Closing the panel in Crew leaves the Mac confirmation window open. Choose **Cancel** on the Mac to stop the save. The window closes after two minutes if you don't respond.
 
-Closing the web panel leaves the Mac confirmation window open. Cancel in that window to stop the save; an unanswered confirmation expires after two minutes. While a save is pending or its outcome is uncertain, you cannot edit the event or submit it again. Use the status actions in **History > Save status** to check the existing request.
+### Check a save
 
-The app reads selected calendars and checks that a destination is writable before saving. It never substitutes another destination automatically. Queries are limited to 370 days and 5,000 returned events, with a notice when results are incomplete.
+Open **History > Save status**. If the save is still pending or the outcome is unclear, you can't edit the event or submit it again. Choose **Check current save status** or **Verify save result** to check the original request.
+
+A confirmed save means Calendar found the matching event on the Mac. It doesn't tell you whether the event has synced to iCloud or another device. If Calendar reports a previous save but can't verify it now, look for the event in Apple Calendar before creating another one.
+
+### View limits
+
+You can view up to 370 days at a time and load up to 5,000 Apple Calendar events across all selected calendars. The event limit excludes Crew events. If you hit either limit, pick a shorter date range.
 
 ## Supported behavior
 
@@ -79,23 +94,32 @@ The app reads selected calendars and checks that a destination is writable befor
 | Recover a deleted event        | Use Undo or the deleted-events list      | Use the original calendar        |
 | Browse calendar and list views | Supported                                | Supported for selected calendars |
 
-The Apple connection can display existing all-day, multi-day and recurring events. The app does not create recurring events or all-day events, invite attendees, send reminders, move events between calendars or schedule Crew tasks. Apple Calendar is the only external connection currently implemented. Provider-managed synchronization is outside this app's control.
+Calendar can display existing all-day, multi-day and recurring Apple Calendar events. It doesn't create recurring or all-day events, invite attendees, send reminders, move events between calendars or schedule Crew tasks.
 
 ## Troubleshooting
 
-| What you see                       | What to check                                                                                                                                            |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| An event is missing                | Check the date range, search, display filters and selected calendars. Use **Refresh events** if the view was already open when another window saved it.  |
-| Suggestions cannot be enabled      | Register the hook, select at least one eligible conversation and choose **Refresh settings**. Follow any setup or execution notice shown there.          |
-| Calendar access is denied          | Open **System Settings > Privacy & Security > Calendars** on the Mac running Crew.                                                                       |
-| The save result is uncertain       | Open **History > Save status** and use **Check current save status** or **Verify save result**. Check the existing request before starting another save. |
-| An external event cannot be edited | Open it in its original calendar. The connection supports reading and creating events, not editing existing external events.                             |
-| Settings could not be confirmed    | Choose **Refresh settings** before retrying. A lost response does not establish whether the change was saved.                                            |
+| What you see | What to check |
+| --- | --- |
+| Calendar is still loading after an update | Give Crew a few seconds to reload the app. If the time zone error stays on screen, choose **Check again**. |
+| An event is missing | Check the date range, search, display filters and selected calendars. Choose **Refresh events** if you saved it in another window. |
+| Calendar can't read an event record | Other events remain available, but Calendar may block new saves to prevent duplicates. Keep the original file and [back up the app data](#data-and-permissions) before attempting repairs. |
+| Suggestions won't turn on | Check the hook, select at least one eligible chat and choose **Refresh settings**. Follow any setup or execution notice shown there. |
+| Calendar access is denied | Open **System Settings > Privacy & Security > Calendars** on the Mac running Crew. |
+| An Apple Calendar save is uncertain | [Check the original save](#check-a-save) before trying again. |
+| You can't edit an Apple Calendar event | Open the event in Apple Calendar to edit it. |
+| Calendar couldn't confirm a settings change | Choose **Refresh settings** to see whether the change took effect before trying again. |
 
 ## Data and permissions
 
-Saved events and drafts live in the app's `data/calendar/entries/` directory. Display choices and default destinations are in `data/calendar/`; suggestion settings are in `data/settings.json`. Writes to Crew Calendar data use a shared process lock. Unreadable event files are preserved and reported without preventing readable events from loading.
+To back up Calendar, finish any pending saves and copy the app's entire `data/` folder. The default location is `~/.kiro/crew/apps/crew-calendar/data/`. If you set `KIROCREW_HOME`, look under `$KIROCREW_HOME/apps/crew-calendar/data/`.
 
-Trusting the app lets its Python code run with the permissions available to Crew. The manifest's `permissions.network: false` is not an OS-level network sandbox. macOS calendar access and per-event native confirmation are separate from app trust. External save URLs contain a `crew-calendar://operation/...` identifier for result verification, without conversation text or credentials.
+- `calendar/entries/` holds saved events and drafts.
+- `calendar/` also holds your display choices and default calendar.
+- `settings.json` holds your suggestion settings.
+- `native-ledger/` holds the Mac helper's save records.
 
-Before uninstalling, remove or disable the manually registered suggestion hook and cancel any open Mac confirmation window. By default, uninstalling Calendar through Crew preserves its app data. Uninstalling Calendar does not delete events already saved to Apple Calendar or revoke macOS calendar access. Reinstallation requires app trust again.
+Trusting Calendar lets its Python code run with the permissions available to Crew. The manifest's `permissions.network: false` setting doesn't enforce an OS-level network restriction.
+
+macOS asks separately for calendar access. You still confirm each save on your Mac. The helper adds a `crew-calendar://operation/...` URL to each event it creates so it can verify the save later. The URL contains only an identifier, with no conversation text or credentials.
+
+Before uninstalling Calendar, remove or disable the suggestion hook if you added it and cancel any open Mac confirmation window. Crew keeps app data by default. Uninstalling Calendar leaves your Apple Calendar events and macOS calendar permissions in place. If you reinstall, you'll need to trust the app again.
