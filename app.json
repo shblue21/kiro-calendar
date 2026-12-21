@@ -1,6 +1,6 @@
 {
   "name": "crew-calendar",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "displayName": "Calendar",
   "description": "Add events from chat. Tell Crew, “Schedule a design review for Friday from 2 to 3 pm.” If the time might change, ask for a draft instead. Both link back to the original chat. On a Mac, you can also view your Apple calendars and choose where to save new events.",
   "highlights": [
