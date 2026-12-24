@@ -2,25 +2,28 @@
   "name": "crew-calendar",
   "version": "0.1.4",
   "displayName": "Calendar",
-  "description": "Save events or drafts from chat, both linked to the original conversation. Tell Crew, “Schedule a design review for Friday from 2 to 3 pm.” If the time might change, ask for a draft instead. On a Mac, you can also view your Apple calendars and choose one when adding an event in the app.",
+  "description": "Save events or drafts from chat, each with a link back to the conversation, and view them alongside Apple Calendar events on your Mac. Tell Crew, “Schedule a design review for Friday from 2 to 3 pm.” If the time might change, ask for a draft instead. When adding an event in the app, you can choose which calendar to save it to.",
   "highlights": [
-    "Click an empty time slot to add an event",
-    "Edit a draft's title, time, or notes before saving it as an event",
-    "Choose which chats get scheduling suggestions. You decide what to save.",
-    "Browse by day, week, month, or year, or switch to list view",
-    "Search titles and descriptions within the dates you're viewing",
-    "Undo a deletion or restore a Crew event later from History"
+    "Ask Crew to schedule an event in chat, even with suggestions turned off.",
+    "Choose which chats get scheduling suggestions. Crew only saves the ones you accept.",
+    "Edit the title, time, or description and keep the changes as a draft.",
+    "Go back to the original conversation from an event or draft you created in chat.",
+    "Browse by day, week, month, or year, or switch to a list.",
+    "Search event titles and descriptions for the dates you’re viewing.",
+    "To save a draft as an Apple Calendar event, confirm it on your Mac.",
+    "Deleted a Crew event by mistake? Choose Undo or restore it later from History."
   ],
   "useCases": [
-    "Open the release chat from your calendar to check what's shipping before you deploy.",
-    "Keep a meeting in Saved drafts until everyone agrees on a time.",
-    "Check your work and personal Apple calendars together before saying yes to a meeting."
+    "Before you deploy, open the release chat from your calendar to check what’s shipping.",
+    "Keep a client call as a draft until you hear back about Tuesday at 2.",
+    "Click a free slot in your calendar to make time for a demo rehearsal.",
+    "Check your work and personal Apple calendars before agreeing to a late meeting."
   ],
   "configuration": [
-    "You don't need a separate calendar account. Events you add from chat stay in Crew Calendar.",
-    "For suggestions, copy the command in Calendar settings to Agent features → Hooks, then pick your chats. Remove the hook before uninstalling.",
-    "The Apple Calendar connection requires macOS 14 or later and Xcode Command Line Tools or Xcode. The Kiro Crew App Store builds the helper on your Mac during installation.",
-    "Allow full calendar access when you connect. Approve each Apple Calendar save on the Mac running Crew."
+    "You don’t need a separate calendar account. Events you add in chat stay in Crew Calendar.",
+    "To get scheduling suggestions, follow the instructions in Calendar settings to add the hook. Remove it before uninstalling.",
+    "Apple Calendar is optional. The store builds a helper on your Mac during installation. This requires macOS 14 or later and Xcode Command Line Tools or Xcode.",
+    "Allow full calendar access when you connect Apple Calendar. Confirm each save on the Mac running Crew."
   ],
   "tags": [
     "calendar",
@@ -82,10 +85,28 @@
   "screenshots": [
     "ui/assets/store/screenshot-week.png",
     "ui/assets/store/screenshot-conversation.png",
-    "ui/assets/store/screenshot-event.png"
+    "ui/assets/store/screenshot-event.png",
+    "ui/assets/store/screenshot-draft.png"
   ],
   "license": "MIT",
   "setup": {
     "onInstall": "/bin/bash native/build.sh"
+  },
+  "l10n": {
+    "ko": {
+      "displayName": "캘린더",
+      "description": "Crew에게 “금요일 오후 2시부터 3시까지 디자인 리뷰 일정 잡아 줘”라고 말해 보세요. 시간이 바뀔 수도 있다면 초안으로 남겨 두세요. 대화에서 만든 일정이나 초안을 열면 언제든 원래 대화로 돌아갈 수 있습니다. Mac에서는 Apple Calendar 일정도 함께 보고, 새 일정을 추가할 때 저장할 캘린더를 직접 고를 수 있습니다.",
+      "pageLabel": "캘린더",
+      "highlights": [
+        "일정 제안을 꺼 둔 대화에서도 Crew에게 일정을 잡아 달라고 할 수 있습니다.",
+        "일정 제안을 받을 대화를 고르세요. 수락한 제안만 일정으로 저장됩니다.",
+        "제목, 시간, 설명을 고친 뒤에도 초안으로 보관할 수 있습니다.",
+        "대화에서 만든 일정이나 초안을 열면 원래 대화로 돌아갈 수 있습니다.",
+        "일간·주간·월간·연간 보기와 목록 보기를 지원합니다.",
+        "제목이나 설명으로 검색하면 지금 보고 있는 기간의 일정만 나옵니다.",
+        "초안을 Apple Calendar에 일정으로 저장하려면 Mac에서 직접 확인하세요.",
+        "Crew 일정을 실수로 삭제했다면 바로 실행 취소하거나 나중에 ‘기록’에서 복원하세요."
+      ]
+    }
   }
 }
