@@ -79,10 +79,8 @@
 
 .cc-time-scroll {
   overflow-y: scroll;
-  overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--border) transparent;
-  min-height: 160px;
   max-height: none;
   flex: 1;
   scrollbar-gutter: stable;

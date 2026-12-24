@@ -1,5 +1,6 @@
 /* Match the host PageHeader gutters; calendar geometry remains local. */
 .cc-calendar {
+  --spacing: 4px;
   --cc-detail-width: 340px;
   --cc-space-page: calc(var(--spacing) * 4);
   --cc-space-field: calc(var(--spacing) * 4);

@@ -74,6 +74,10 @@
   margin: 0;
 }
 
+.cc-editor form > :is(.cc-editor-confirm, .cc-inline-error) {
+  margin: 0 calc(var(--spacing) * 6) calc(var(--spacing) * 2);
+}
+
 .cc-editor-footer {
   position: static;
   bottom: 0;
@@ -131,8 +135,18 @@
     padding: calc(var(--spacing) * 4);
   }
 
+  .cc-editor form > :is(.cc-editor-confirm, .cc-inline-error) {
+    margin-inline: calc(var(--spacing) * 4);
+  }
+
   .cc-editor-footer {
     padding: calc(var(--spacing) * 4);
+  }
+}
+
+@media (max-height: 400px) {
+  .cc-editor form > :is(.cc-editor-header, .cc-editor-body, .cc-editor-footer) {
+    padding-block: 8px;
   }
 }
 

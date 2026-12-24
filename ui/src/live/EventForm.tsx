@@ -133,6 +133,7 @@ export function EventForm({
     if (submitting.current) return;
     submitting.current = true;
     setBusy(true);
+    setLeave(false);
     setError(null);
     try {
       const latestZone = await refreshTimezone();
@@ -227,26 +228,27 @@ export function EventForm({
             </label>
             {children}
           </fieldset>
-          {leave && (
-            <div className="cc-editor-confirm" role="alert">
-              <p>{t("common.discardYourUnsavedChanges")}</p>
-              <Btn
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setLeave(false);
-                  titleInput.current?.focus();
-                }}
-              >
-                {t("common.keepEditing")}
-              </Btn>
-              <Btn type="button" danger disabled={busy} onClick={() => close(true)}>
-                {t("common.discardAndClose")}
-              </Btn>
-            </div>
-          )}
-          {error && <InlineError>{renderNotice(error)}</InlineError>}
         </div>
+        {leave && (
+          <div className="cc-editor-confirm" role="alert">
+            <p>{t("common.discardYourUnsavedChanges")}</p>
+            <Btn
+              type="button"
+              autoFocus
+              disabled={busy}
+              onClick={() => {
+                setLeave(false);
+                titleInput.current?.focus();
+              }}
+            >
+              {t("common.keepEditing")}
+            </Btn>
+            <Btn type="button" danger disabled={busy} onClick={() => close(true)}>
+              {t("common.discardAndClose")}
+            </Btn>
+          </div>
+        )}
+        {!leave && error && <InlineError>{renderNotice(error)}</InlineError>}
         <footer className="cc-editor-footer">
           <Btn type="button" disabled={busy} onClick={() => close()}>
             {t("common.cancel")}

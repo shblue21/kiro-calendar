@@ -5,7 +5,6 @@
   scrollbar-color: var(--border) transparent;
   scrollbar-gutter: stable;
   max-height: none;
-  min-height: 160px;
   flex: 1;
 }
 
