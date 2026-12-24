@@ -17,6 +17,7 @@ import { dayTimeline, elapsedMinute, zonedInput } from "./time";
 import type { CalendarReferenceTime, CalendarViewItem } from "./types";
 type Props = {
   timezone: string;
+  searchQuery: string;
   onDay: (date: CivilDate) => void;
   onAdd: (seed: EventSeed) => void;
   items: readonly CalendarViewItem[];
@@ -29,6 +30,7 @@ type Props = {
 };
 export function TimeGrid({
   timezone,
+  searchQuery,
   onDay,
   onAdd,
   items,
@@ -107,7 +109,7 @@ export function TimeGrid({
             </button>
           ))}
         </div>
-        <div className="cc-all-day">
+        <div className="cc-all-day" key={searchQuery}>
           <span>{t("common.allDay")}</span>
           {dates.map((_, day) => (
             <div key={day}>

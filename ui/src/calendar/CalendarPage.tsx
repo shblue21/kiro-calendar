@@ -92,12 +92,13 @@ export function CalendarPage({
   const periodItems = suppliedItems.filter(
     (item) => item.day >= range.first && item.day < range.end,
   );
+  const searchQuery = query.trim().toLowerCase();
   const matches = (item: CalendarViewItem) =>
     showEvents &&
-    (!query.trim() ||
+    (!searchQuery ||
       `${item.title} ${item.description} ${sourceLabel(item)} ${deliveryLabel(item.deliveryState)} ${statusLabel(item)}`
         .toLowerCase()
-        .includes(query.trim().toLowerCase()));
+        .includes(searchQuery));
   const canonicalItems = periodItems.filter(matches);
   const items = canonicalItems.map((item) => ({
     ...item,
@@ -299,6 +300,7 @@ export function CalendarPage({
             ) : effectiveLayout === "calendar" ? (
               <TimeGrid
                 timezone={timezone}
+                searchQuery={searchQuery}
                 items={items}
                 dates={dates}
                 referenceTime={{
