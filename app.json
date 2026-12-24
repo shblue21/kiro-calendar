@@ -1,6 +1,6 @@
 {
   "name": "crew-calendar",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "displayName": "Calendar",
   "description": "Save events or drafts from chat, each with a link back to the conversation, and view them alongside Apple Calendar events on your Mac. Tell Crew, “Schedule a design review for Friday from 2 to 3 pm.” If the time might change, ask for a draft instead. When adding an event in the app, you can choose which calendar to save it to.",
   "highlights": [
