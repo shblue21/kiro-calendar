@@ -171,11 +171,11 @@ function CalendarWorkspace({
     recordsLoading,
     refreshing,
     preferences,
-    preferencesReady,
+    preferenceError,
     preferencesLoading,
     loadRecords,
     loadConnection,
-    loadPreferences,
+    savePreferences,
     recordChanged,
     deliveryChanged,
     refreshTimezone,
@@ -185,7 +185,7 @@ function CalendarWorkspace({
     const timer = window.setInterval(() => setClock(new Date()), 60000);
     return () => window.clearInterval(timer);
   }, []);
-  const showCrew = !preferencesLoading && preferences.showCrew;
+  const showCrew = preferences?.showCrew ?? false;
   const recordItems = useMemo(
     () => calendarItems(records, weekStart, range, timezone, showCrew, connections),
     [
@@ -214,10 +214,7 @@ function CalendarWorkspace({
     instant: clock.toISOString(),
   };
   function create(seed: EventSeed = { date: focusDate }) {
-    if (!preferencesReady) {
-      setFeedback(notice("editor.destinationLoading"));
-      return;
-    }
+    if (!preferences) return;
     setEditor({ key: crypto.randomUUID(), kind: "new", seed });
   }
   function edit(item: CalendarItem) {
@@ -225,10 +222,7 @@ function CalendarWorkspace({
       openDelivery(item);
       return;
     }
-    if (can(item, "accept") && !preferencesReady) {
-      setFeedback(notice("editor.destinationLoading"));
-      return;
-    }
+    if (can(item, "accept") && !preferences) return;
     setEditor({
       key: crypto.randomUUID(),
       kind: item.status === "proposed" ? "proposal" : "edit",
@@ -317,7 +311,10 @@ function CalendarWorkspace({
           <Btn onClick={() => origin(session)}>{t("common.returnToConversation")}</Btn>
         )}
         {item.storage !== "external" && draft && can(draft, "edit") && (
-          <Btn onClick={() => edit(draft)}>
+          <Btn
+            disabled={can(draft, "accept") && !preferences}
+            onClick={() => edit(draft)}
+          >
             {can(draft, "accept") ? t("common.reviewAndSave") : t("common.edit")}
           </Btn>
         )}
@@ -342,6 +339,22 @@ function CalendarWorkspace({
       </div>
     );
   }
+  function renderLoadError(...errors: (Notice | null)[]) {
+    const message = renderCalendarErrors(...errors);
+    if (!message) return null;
+    return (
+      <div className="cc-feedback cc-feedback--error" role="alert">
+        <AlertCircle size={16} aria-hidden="true" />
+        {message}
+        <Btn disabled={refreshing} onClick={refresh}>
+          {t("common.checkAgain")}
+        </Btn>
+      </div>
+    );
+  }
+  const editorDestination =
+    preferences?.defaultDestination ??
+    (editor && editor.kind !== "new" ? editor.item.destination : null);
   const visibleDrafts = records.filter((d) => d.status === "proposed" && !d.deletedAt);
   const draftCount =
     recordsLoading || (recordError && !visibleDrafts.length)
@@ -371,7 +384,7 @@ function CalendarWorkspace({
                 </Btn>
               </ControlCell>
               <ControlCell>
-                <Btn disabled={!preferencesReady} onClick={() => create()}>
+                <Btn disabled={!preferences} onClick={() => create()}>
                   <Plus size={15} />
                   {t("common.addEvent")}
                 </Btn>
@@ -451,26 +464,22 @@ function CalendarWorkspace({
           onReload={refresh}
           onAdd={create}
           eventActions={actions}
-          loadError={
-            (recordError || eventError || connectionError) && (
-              <div className="cc-feedback cc-feedback--error" role="alert">
-                <AlertCircle size={16} aria-hidden="true" />
-                {renderCalendarErrors(recordError, eventError, connectionError)}
-                <Btn disabled={refreshing} onClick={refresh}>
-                  {t("common.checkAgain")}
-                </Btn>
-              </div>
-            )
-          }
+          loadError={renderLoadError(
+            recordError,
+            eventError,
+            connectionError,
+            preferenceError,
+          )}
         />
       </div>
       <SettingsPage title={t("common.settings")} hidden={page !== "settings"}>
         {page === "settings" && <ProposalSettings />}
-        {preferencesReady && (
+        {renderLoadError(preferenceError)}
+        {preferences && (
           <CalendarPreferences
             value={preferences}
             connections={connections}
-            onRefresh={loadPreferences}
+            onSave={savePreferences}
           />
         )}
         <CalendarConnections
@@ -520,17 +529,19 @@ function CalendarWorkspace({
             onDelete={(item) => changeTrash(item, "delete")}
           />
         ) : (
-          <EventEditor
-            editor={editor}
-            refreshTimezone={refreshTimezone}
-            key={editor.key}
-            date={focusDate}
-            timezone={timezone}
-            connections={connections}
-            defaultDestination={preferences.defaultDestination}
-            onClose={() => setEditor(null)}
-            onSaved={saved}
-          />
+          editorDestination && (
+            <EventEditor
+              editor={editor}
+              refreshTimezone={refreshTimezone}
+              key={editor.key}
+              date={focusDate}
+              timezone={timezone}
+              connections={connections}
+              defaultDestination={editorDestination}
+              onClose={() => setEditor(null)}
+              onSaved={saved}
+            />
+          )
         ))}
     </div>
   );

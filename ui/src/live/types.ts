@@ -7,9 +7,12 @@ export const CREW_DESTINATION: Destination = {
   calendarId: "default",
 };
 export type CalendarPreferences = {
+  // Older gateways can still respond while an app update is loading.
+  revision?: number;
   defaultDestination: Destination;
   showCrew: boolean;
 };
+export type PreferenceChange = Partial<Omit<CalendarPreferences, "revision">>;
 export type ItemAction =
   | "edit"
   | "delete"

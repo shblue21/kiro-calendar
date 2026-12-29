@@ -1,4 +1,19 @@
-import type { CalendarItem } from "./types.ts";
+import type { CalendarItem, CalendarPreferences } from "./types.ts";
+
+export function selectPreferences(
+  current: CalendarPreferences | null,
+  incoming: CalendarPreferences,
+  superseded: boolean,
+): CalendarPreferences | null {
+  // Only the current request can establish initial visibility.
+  if (!current) return superseded ? null : incoming;
+  if (incoming.revision === undefined) {
+    return superseded || current.revision !== undefined ? current : incoming;
+  }
+  return current.revision !== undefined && current.revision > incoming.revision
+    ? current
+    : incoming;
+}
 
 export function applySavedItem(
   records: CalendarItem[],

@@ -1,7 +1,33 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applySavedItem } from "./records.ts";
-import type { CalendarItem } from "./types.ts";
+import { applySavedItem, selectPreferences } from "./records.ts";
+import { CREW_DESTINATION, type CalendarItem } from "./types.ts";
+
+const legacy = { defaultDestination: CREW_DESTINATION, showCrew: true };
+const visible = { ...legacy, revision: 1 };
+const hidden = { ...legacy, revision: 2, showCrew: false };
+
+test("superseded responses cannot establish initial calendar visibility", () => {
+  assert.equal(selectPreferences(null, visible, true), null);
+  assert.equal(selectPreferences(null, legacy, true), null);
+  assert.equal(selectPreferences(null, hidden, false), hidden);
+});
+
+test("after initial load the newer preference revision wins in either order", () => {
+  for (const superseded of [true, false]) {
+    assert.equal(selectPreferences(hidden, visible, superseded), hidden);
+    assert.equal(selectPreferences(visible, hidden, superseded), hidden);
+  }
+});
+
+test("legacy responses cannot replace versioned preferences", () => {
+  const initial = { ...hidden, revision: 0 };
+  assert.equal(selectPreferences(null, legacy, false), legacy);
+  assert.equal(selectPreferences(legacy, initial, false), initial);
+  assert.equal(selectPreferences(initial, legacy, false), initial);
+  const older = { ...legacy, showCrew: false };
+  assert.equal(selectPreferences(legacy, older, true), legacy);
+});
 
 const item: CalendarItem = {
   id: "event",

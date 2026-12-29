@@ -99,6 +99,20 @@ test("valid responses retain data, empty results and supported optional fields",
   for (const [parse, value] of pairs) assert.equal(parse(value), value);
 });
 
+test("preference revisions must be non-negative safe integers when present", () => {
+  const preferences = { defaultDestination: item.destination, showCrew: false };
+  for (const revision of [0, 1, 42]) {
+    const response = { preferences: { ...preferences, revision } };
+    assert.equal(parsePreferencesResponse(response), response);
+  }
+  for (const revision of [null, true, -1, 1.5, "1", Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(
+      () => parsePreferencesResponse({ preferences: { ...preferences, revision } }),
+      NoticeError,
+    );
+  }
+});
+
 test("external event origins are optional but present conversation keys must be strings", () => {
   for (const origin of [undefined, null, { sessionKey: "dashboard:chat-1" }]) {
     const response = { events: [{ ...event, origin }], errors: [] };

@@ -43,6 +43,40 @@ class CalendarTest(unittest.TestCase):
     def prepare(self):
         return self.service.delivery.prepare(self.item["id"], self.item["revision"])
 
+    def test_preference_revision_starts_at_zero_and_advances_on_save(self):
+        storage = self.service.storage
+        initial = storage.preferences()
+        self.assertEqual(initial["revision"], 0)
+        legacy = {
+            "showCrew": False,
+            "defaultDestination": initial["defaultDestination"],
+        }
+        storage.save_preferences(legacy)
+        path = storage.root / "preferences.json"
+        original = path.read_bytes()
+        self.assertEqual(storage.preferences(), {**legacy, "revision": 0})
+        self.assertEqual(path.read_bytes(), original)
+
+        target = {"connectionId": "primary", "calendarId": "a"}
+        first = self.service.preferences({"defaultDestination": target})
+        self.assertEqual(first["revision"], 1)
+        self.assertFalse(first["showCrew"])
+        second = self.service.preferences({"showCrew": True})
+        self.assertEqual(second, {**first, "showCrew": True, "revision": 2})
+        self.assertEqual(CalendarStorage(self.tmp.name).preferences(), second)
+        with self.assertRaises(load("domain").DraftError):
+            self.service.preferences({"revision": 3})
+        self.assertEqual(storage.preferences(), second)
+
+    def test_invalid_preference_revision_is_not_reset(self):
+        storage = self.service.storage
+        initial = storage.preferences()
+        for revision in (None, True, -1, 1.5, "1"):
+            with self.subTest(revision=revision):
+                storage.save_preferences({**initial, "revision": revision})
+                with self.assertRaises(load("domain").StorageUnavailable):
+                    self.service.preferences({"showCrew": False})
+
     def test_connection_selection_persistence_and_schema_boundary(self):
         self.assertEqual(
             self.service.storage.connection("primary"), {"selectedCalendarIds": []}

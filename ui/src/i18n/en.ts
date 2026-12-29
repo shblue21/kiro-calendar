@@ -9,7 +9,6 @@ export const en = {
   "calendar.lookupError": "Event lookup failed. {error}",
   "editor.titleTooLong": "Use no more than 120 characters for the title.",
   "editor.notesTooLong": "Use no more than 2,000 characters for the description.",
-  "editor.destinationLoading": "Wait for the default calendar to load, then try again.",
   "common.eventDeleted": "Event deleted.",
   "common.eventRestored": "Event restored.",
   "common.returnToConversation": "Return to conversation",

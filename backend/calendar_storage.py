@@ -58,11 +58,14 @@ class CalendarStorage:
             {"defaultDestination": dict(CREW_DESTINATION), "showCrew": True},
         )
         target = value.get("defaultDestination")
+        revision = value.setdefault("revision", 0)
         if (
             not isinstance(target, dict)
             or not isinstance(target.get("connectionId"), str)
             or not isinstance(target.get("calendarId"), str)
             or type(value.get("showCrew")) is not bool
+            or type(revision) is not int
+            or revision < 0
         ):
             raise StorageUnavailable("Calendar preferences invalid")
         return value

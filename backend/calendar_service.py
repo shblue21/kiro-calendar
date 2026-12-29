@@ -77,6 +77,7 @@ class CalendarService:
             raise DraftError("표시 설정을 확인하세요.")
         with self.repository.transaction():
             value = {**self.storage.preferences(), **fields}
+            value["revision"] += 1
             self.storage.save_preferences(value)
         return value
 
@@ -94,7 +95,7 @@ class CalendarService:
             raise DraftError("표시할 캘린더를 확인하세요.")
         known = {c["id"] for c in binding.adapter.calendars()}
         if any(x not in known for x in ids):
-            raise DraftError("접근 가능한 캘린더를 선택하세요.")
+            raise CalendarError("calendar_missing", "접근 가능한 캘린더를 선택하세요.")
         with self.repository.transaction():
             self.storage.save_connection(
                 binding.id,

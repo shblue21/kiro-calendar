@@ -3,24 +3,23 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Notice } from "../i18n/notice.ts";
 import { notice } from "../i18n/notice.ts";
 import { collectionNotice, errorNotice } from "./api";
-import { applySavedItem } from "./records";
+import { applySavedItem, selectPreferences } from "./records";
 import {
   parseItemsResponse,
   parseConnectionsResponse,
   parsePreferencesResponse,
   parseEventsResponse,
 } from "./responses";
-import {
-  CREW_DESTINATION,
-  type CalendarItem,
-  type CalendarEvent,
-  type Connection,
-  type CalendarPreferences as Preferences,
+import type {
+  CalendarItem,
+  CalendarEvent,
+  Connection,
+  CalendarPreferences as Preferences,
+  PreferenceChange,
 } from "./types";
 
 type RefreshSource = "timezone" | "records" | "connection" | "preferences";
 type RefreshPhase = "idle" | "sources" | "events";
-type PreferenceStatus = "loading" | "ready" | "error";
 type EventResult = {
   key: string;
   events: readonly CalendarEvent[];
@@ -58,11 +57,8 @@ export function useCalendarData(
   const [eventRefresh, setEventRefresh] = useState(0);
   const eventRefreshPending = useRef(false);
   const previousLinks = useRef(new Set<string>());
-  const [preferences, setPreferences] = useState<Preferences>({
-    defaultDestination: CREW_DESTINATION,
-    showCrew: true,
-  });
-  const [preferenceStatus, setPreferenceStatus] = useState<PreferenceStatus>("loading");
+  const [preferences, setPreferences] = useState<Preferences | null>(null);
+  const [preferenceError, setPreferenceError] = useState<Notice | null>(null);
   const recordSequence = useRef(0),
     eventSequence = useRef(0),
     connectionSequence = useRef(0),
@@ -159,6 +155,10 @@ export function useCalendarData(
       if (seq === connectionSequence.current) finishSource("connection");
     }
   }, [base, finishSource]);
+  const applyPreferences = useCallback((incoming: Preferences, seq: number) => {
+    const superseded = seq !== preferenceSequence.current;
+    setPreferences((current) => selectPreferences(current, incoming, superseded));
+  }, []);
   const loadPreferences = useCallback(async () => {
     const seq = ++preferenceSequence.current;
     pendingSources.current?.add("preferences");
@@ -166,22 +166,28 @@ export function useCalendarData(
       const body = parsePreferencesResponse(
         await api.current.get(`${base}/calendar/preferences`),
       );
-      if (seq === preferenceSequence.current) {
-        setPreferences(body.preferences);
-        setPreferenceStatus("ready");
-      }
+      applyPreferences(body.preferences, seq);
+      if (seq === preferenceSequence.current) setPreferenceError(null);
     } catch (error) {
       if (seq === preferenceSequence.current) {
-        setPreferenceStatus((status) => (status === "loading" ? "error" : status));
-        setFeedback(
-          notice("settings.loadError", { error: errorNotice(error) }),
-          "error",
-        );
+        setPreferenceError(notice("settings.loadError", { error: errorNotice(error) }));
       }
     } finally {
       if (seq === preferenceSequence.current) finishSource("preferences");
     }
-  }, [base, setFeedback, finishSource]);
+  }, [base, finishSource, applyPreferences]);
+  async function savePreferences(change: PreferenceChange) {
+    const seq = preferenceSequence.current;
+    const body = parsePreferencesResponse(
+      await api.current.put(`${base}/calendar/preferences`, change),
+    );
+    applyPreferences(body.preferences, seq);
+    // A refresh started during the save may have seen a newer change.
+    if (seq !== preferenceSequence.current) return loadPreferences();
+    setPreferenceError(null);
+    preferenceSequence.current++;
+    finishSource("preferences");
+  }
   const loadEvents = useCallback(async () => {
     const seq = ++eventSequence.current;
     try {
@@ -271,11 +277,11 @@ export function useCalendarData(
     recordsLoading,
     refreshing: refreshPhase !== "idle",
     preferences,
-    preferencesReady: preferenceStatus === "ready",
-    preferencesLoading: preferenceStatus === "loading",
+    preferenceError,
+    preferencesLoading: preferences === null && preferenceError === null,
     loadRecords,
     loadConnection,
-    loadPreferences,
+    savePreferences,
     recordChanged,
     deliveryChanged,
     refreshTimezone,

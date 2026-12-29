@@ -238,6 +238,8 @@ export function parsePreferencesResponse(value: unknown): {
     value,
     object(value) &&
       object(value.preferences) &&
+      (value.preferences.revision === undefined ||
+        revision(value.preferences.revision)) &&
       typeof value.preferences.showCrew === "boolean" &&
       destination(value.preferences.defaultDestination),
   );

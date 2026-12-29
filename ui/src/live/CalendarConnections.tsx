@@ -73,7 +73,9 @@ function ConnectionCard({
     void run(() =>
       api.put(`${base}/connection`, {
         connectionId: c.id,
-        selectedCalendarIds: ids,
+        selectedCalendarIds: ids.filter((id) =>
+          c.calendars.some((cal) => cal.id === id),
+        ),
       }),
     );
   }
