@@ -4,13 +4,22 @@ import { WorkspacePage } from "./layout/WorkspacePage";
 import type { EventSeed } from "./calendar/creation";
 import { useAppApi, useAppInfo, useChatLauncher } from "@kirocrew/app-sdk";
 import { Btn, PageHeader, SegmentedControl } from "@kirocrew/app-sdk/ui";
-import { useCallback, useEffect, useMemo, useRef, useState, useId } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useId,
+} from "react";
 import { CalendarPage } from "./calendar/CalendarPage";
 import { dateKey, dayOffset, monday, shift } from "./calendar/dates";
 import { calendarRange } from "./calendar/period";
 import { dateRangeInstants, zonedDay, zonedInput } from "./calendar/time";
 import type { CalendarLayout, CalendarView } from "./calendar/types";
 import { t } from "./i18n/index.ts";
+import { formatDate } from "./i18n/format.ts";
 import type { Notice } from "./i18n/notice.ts";
 import { notice, NoticeError, renderNotice } from "./i18n/notice.ts";
 import { useLocale } from "./i18n/useLocale";
@@ -23,6 +32,7 @@ import { DraftList } from "./live/DraftList";
 import { EventEditor, type EventEditorState } from "./live/EventEditors";
 import { ActivityPage } from "./live/ActivityPage";
 import { ExternalSavePanel } from "./live/ExternalSavePanel";
+import { overlapsRange } from "./live/eventFields";
 import { calendarItems, eventItems, mergeCalendarItems } from "./live/projection";
 import type { CalendarItem } from "./live/types";
 import { can } from "./live/types";
@@ -135,18 +145,25 @@ function CalendarWorkspace({
     id: string;
     serial: number;
   }>();
+  const [pendingSave, setPendingSave] = useState<Pick<
+    CalendarItem,
+    "id" | "revision"
+  > | null>(null);
   const [feedback, setFeedbackState] = useState<{
     notice: Notice;
-    tone: "info" | "error";
+    kind: "info" | "error" | "saved";
     undo?: CalendarItem;
   } | null>(null);
   const undo = feedback?.undo;
   const setFeedback = useCallback(
-    (value: Notice | null, tone: "info" | "error" = "info") => {
-      setFeedbackState(value ? { notice: value, tone } : null);
+    (value: Notice | null, kind: "info" | "error" = "info") => {
+      setFeedbackState(value ? { notice: value, kind } : null);
     },
     [],
   );
+  const clearSaveNotice = useCallback(() => {
+    setFeedbackState((current) => (current?.kind === "saved" ? null : current));
+  }, []);
 
   const trashInFlight = useRef(false);
   const [trashBusy, setTrashBusy] = useState(false);
@@ -186,6 +203,17 @@ function CalendarWorkspace({
     return () => window.clearInterval(timer);
   }, []);
   const showCrew = preferences?.showCrew ?? false;
+  useLayoutEffect(clearSaveNotice, [
+    clearSaveNotice,
+    page,
+    view,
+    layout,
+    rangeStart,
+    rangeEnd,
+    showCrew,
+    language,
+    timezone,
+  ]);
   const recordItems = useMemo(
     () => calendarItems(records, weekStart, range, timezone, showCrew, connections),
     [
@@ -215,6 +243,7 @@ function CalendarWorkspace({
   };
   function create(seed: EventSeed = { date: focusDate }) {
     if (!preferences) return;
+    clearSaveNotice();
     setEditor({ key: crypto.randomUUID(), kind: "new", seed });
   }
   function edit(item: CalendarItem) {
@@ -223,6 +252,7 @@ function CalendarWorkspace({
       return;
     }
     if (can(item, "accept") && !preferences) return;
+    clearSaveNotice();
     setEditor({
       key: crypto.randomUUID(),
       kind: item.status === "proposed" ? "proposal" : "edit",
@@ -230,6 +260,7 @@ function CalendarWorkspace({
     });
   }
   function openDelivery(item: CalendarItem, startImmediately = false) {
+    clearSaveNotice();
     setEditor({
       key: crypto.randomUUID(),
       item,
@@ -249,8 +280,34 @@ function CalendarWorkspace({
   async function saved(item: CalendarItem) {
     if (item.status === "confirmed" && item.destination.connectionId !== "crew") {
       openDelivery(item, true);
-    } else setEditor(null);
+    } else {
+      setEditor(null);
+      if (item.status === "confirmed" && !item.deletedAt && !item.externalRef)
+        setPendingSave({ id: item.id, revision: item.revision });
+    }
     await recordChanged(item);
+  }
+  function finishSaveCheck(filterNotice: Notice | null) {
+    if (!pendingSave) return;
+    setPendingSave(null);
+    const item = records.find((r) => r.id === pendingSave.id);
+    if (!item || item.revision !== pendingSave.revision) return;
+
+    const savedDate = () =>
+      formatDate(zonedDay(item.start, timezone), { dateStyle: "long" });
+    let message = filterNotice;
+    if (page !== "calendar")
+      message = notice("calendar.savedOnDate", { date: savedDate() });
+    else if (preferences?.showCrew === false)
+      message = notice("calendar.savedCrewHidden");
+    else if (!overlapsRange(item, Date.parse(rangeStart), Date.parse(rangeEnd)))
+      message = notice("calendar.savedOutsideRange", { date: savedDate() });
+    if (!message) return;
+    setFeedbackState((current) =>
+      current?.undo || current?.kind === "error"
+        ? current
+        : { notice: message, kind: "saved" },
+    );
   }
   async function changeTrash(item: CalendarItem, action: "delete" | "restore") {
     // Block a second click before React renders the disabled buttons.
@@ -266,7 +323,7 @@ function CalendarWorkspace({
       if (action === "delete") {
         setFeedbackState({
           notice: notice("common.eventDeleted"),
-          tone: "info",
+          kind: "info",
           undo: result.item,
         });
         setEditor((current) => (current?.key === editor?.key ? null : current));
@@ -422,10 +479,10 @@ function CalendarWorkspace({
       </nav>
       {feedback && (
         <div
-          className={`cc-feedback ${feedback.tone === "error" ? "cc-feedback--error" : ""}`}
-          role={feedback.tone === "error" ? "alert" : "status"}
+          className={`cc-feedback ${feedback.kind === "error" ? "cc-feedback--error" : ""}`}
+          role={feedback.kind === "error" ? "alert" : "status"}
         >
-          {feedback.tone === "error" && <AlertCircle size={16} aria-hidden="true" />}
+          {feedback.kind === "error" && <AlertCircle size={16} aria-hidden="true" />}
           {renderNotice(feedback.notice)}
           {undo && (
             <Btn disabled={trashBusy} onClick={() => restore(undo)}>
@@ -449,6 +506,9 @@ function CalendarWorkspace({
         <CalendarPage
           timezone={timezone}
           items={items}
+          savedId={pendingSave?.id}
+          onSaveChecked={finishSaveCheck}
+          onFiltersChange={clearSaveNotice}
           weekStart={weekStart}
           referenceTime={reference}
           view={view}
@@ -507,6 +567,7 @@ function CalendarWorkspace({
         <ActivityPage
           loading={recordsLoading}
           records={records}
+          timezone={timezone}
           error={recordError}
           trashBusy={trashBusy}
           onOpenDelivery={openDelivery}

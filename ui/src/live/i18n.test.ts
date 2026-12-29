@@ -7,7 +7,7 @@ import {
   connectionNotice,
 } from "../i18n/delivery.ts";
 import { en } from "../i18n/en.ts";
-import { weekdays } from "../i18n/format.ts";
+import { formatEventStart, weekdays } from "../i18n/format.ts";
 import { resolveLocale, t } from "../i18n/index.ts";
 import { ko } from "../i18n/ko.ts";
 import { bindLanguageSource } from "../i18n/locale.ts";
@@ -106,6 +106,42 @@ test("provider labels and weekdays follow the document language", () => {
     if (previous) Object.defineProperty(globalThis, "document", previous);
     else Reflect.deleteProperty(globalThis, "document");
   }
+});
+
+test("history uses the display zone and includes seconds only when needed", () => {
+  let language = "en";
+  const unbind = bindLanguageSource(() => language);
+  try {
+    const start = "2027-01-15T23:30:00Z";
+    const zone = "Asia/Seoul";
+    const english = formatEventStart(start, zone);
+    assert.match(english.label, /Jan 16, 2027.*8:30\s*AM.*GMT\+9/);
+    assert.match(formatEventStart("2027-01-15T23:30:15Z", zone).label, /8:30:15/);
+    language = "ko";
+    const korean = formatEventStart(start, zone);
+    assert.match(korean.label, /2027년 1월 16일.*오전 8:30.*GMT\+9/);
+    assert.equal(korean.dateTime, english.dateTime);
+  } finally {
+    unbind();
+  }
+});
+
+test("history keeps local seconds when historical offsets include seconds", () => {
+  const zone = "Asia/Seoul";
+  const start = formatEventStart("1900-01-15T14:00:00+08:27:52", zone);
+  assert.equal(start.dateTime, "1900-01-15T05:32:08.000Z");
+  assert.match(start.label, /2:00\s*PM/);
+  assert.match(formatEventStart("1900-01-15T05:33:00Z", zone).label, /2:00:52/);
+});
+
+test("history distinguishes both occurrences of a repeated start time", () => {
+  const zone = "America/New_York";
+  const first = formatEventStart("2026-11-01T01:15:00-04:00", zone);
+  const second = formatEventStart("2026-11-01T01:15:00-05:00", zone);
+  assert.match(first.label, /1:15.*GMT-4/);
+  assert.match(second.label, /1:15.*GMT-5/);
+  assert.equal(first.dateTime, "2026-11-01T05:15:00.000Z");
+  assert.equal(second.dateTime, "2026-11-01T06:15:00.000Z");
 });
 
 test("existing notices render in the current host language without leaking diagnostics", () => {

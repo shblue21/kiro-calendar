@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import type { CivilDate } from "../calendar/dates.ts";
 import type { Locale } from "./locale.ts";
 import { locale } from "./locale.ts";
@@ -43,6 +44,28 @@ export const formatDateTime = (instant: string, zone: string) =>
     timeStyle: "medium",
     timeZone: zone,
   }).format(new Date(instant));
+
+export function formatEventStart(instant: string, zone: string) {
+  const date = new Date(instant);
+  // Date cannot parse historical UTC offsets that include seconds.
+  if (Number.isNaN(date.getTime()))
+    date.setTime(Temporal.Instant.from(instant).epochMilliseconds);
+  const hasSeconds = dateFormatter({ timeZone: zone, second: "numeric" })
+    .formatToParts(date)
+    .some(({ type, value }) => type === "second" && Number(value) !== 0);
+  const label = dateFormatter({
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    second: hasSeconds ? "2-digit" : undefined,
+    timeZone: zone,
+    timeZoneName: "shortOffset",
+  }).format(date);
+  return { label, dateTime: date.toISOString() };
+}
+
 export function weekdays(): readonly string[] {
   let labels = days.get(locale());
   if (!labels) {

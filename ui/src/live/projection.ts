@@ -5,7 +5,7 @@ import { dayBounds, intervalLabels, zonedInput } from "../calendar/time.ts";
 import type { CalendarViewItem } from "../calendar/types.ts";
 import { t } from "../i18n/index.ts";
 import type { CalendarEvent, CalendarItem, Connection } from "./types.ts";
-import { eventEnd } from "./eventFields.ts";
+import { eventEnd, overlapsRange } from "./eventFields.ts";
 /** Split source intervals into day cells; provider identifiers never become relative dates. */
 export function eventItems(
   event: CalendarEvent,
@@ -102,17 +102,14 @@ export function calendarItems(
           : d.externalRef || (local && !showCrew)
       )
         return [];
-      const start = Date.parse(d.start);
-      if (!Number.isFinite(start) || start >= rangeEnd) return [];
-      const end = eventEnd(d);
-      if (Date.parse(end) <= rangeStart) return [];
+      if (!overlapsRange(d, rangeStart, rangeEnd)) return [];
       return eventItems(
         {
           eventId: d.id,
           calendarId: proposed ? "drafts" : "default",
           title: d.title,
           start: d.start,
-          end,
+          end: eventEnd(d),
           allDay: false,
           startDate: "",
           endDate: "",

@@ -1,5 +1,5 @@
 import { InlineError } from "../layout/InlineError";
-import { itemLocation } from "./location.ts";
+import { isCalendarHidden, itemLocation } from "./location.ts";
 import { useAppApi, useAppInfo } from "@kirocrew/app-sdk";
 import { Btn, Badge } from "@kirocrew/app-sdk/ui";
 import { useEffect, useRef, useState } from "react";
@@ -8,9 +8,9 @@ import { confirmationAction, confirmationPending } from "../i18n/delivery";
 import { t } from "../i18n/index.ts";
 import { renderNotice } from "../i18n/notice.ts";
 import { errorNotice } from "./api.ts";
-import { DeliverySession, deliveryState } from "./delivery";
+import { DeliverySession, type DeliveryState } from "./delivery";
 import { parseItemResponse, parseDeliveryResponse } from "./responses";
-import type { CalendarItem } from "./types";
+import type { CalendarItem, Connection } from "./types";
 import { can } from "./types";
 export function ExternalSavePanel({
   item,
@@ -26,7 +26,7 @@ export function ExternalSavePanel({
 }: {
   item: CalendarItem;
   timezone: string;
-  connections: import("./types").Connection[];
+  connections: Connection[];
   refreshTimezone: () => Promise<string>;
   startImmediately?: boolean;
   onClose: () => void;
@@ -40,8 +40,7 @@ export function ExternalSavePanel({
   const base = `/api/apps/${name}/calendar/items/${item.id}/delivery`;
   const dialog = useRef<HTMLDialogElement>(null),
     started = useRef(false);
-  const [{ item: current, busy, checking, unchangedVerification, error }, setSnapshot] =
-    useState(() => deliveryState(item));
+  const [snapshot, setSnapshot] = useState<DeliveryState>();
   const [session] = useState(
     () =>
       new DeliverySession(
@@ -63,11 +62,21 @@ export function ExternalSavePanel({
         setSnapshot,
       ),
   );
+  const {
+    item: current,
+    busy,
+    checking,
+    unchangedVerification,
+    error,
+  } = snapshot ?? session.state;
   const op = current.delivery?.state === "unavailable" ? null : current.delivery;
   const state = current.delivery?.state;
   const verification = op?.verification;
   const unverified = !!verification && verification.state !== "confirmed";
   const showVerification = !busy && !checking && !error && !unchangedVerification;
+  // History opens with a stored record before the session reads its current state.
+  const showConfirmed =
+    !!snapshot && state === "confirmed" && showVerification && !unverified;
   useEffect(() => {
     dialog.current?.showModal();
     return () => dialog.current?.close();
@@ -117,7 +126,6 @@ export function ExternalSavePanel({
         <p>
           {label(current.start)} – {current.end ? label(current.end) : ""}
         </p>
-        {current.notes && <p>{current.notes}</p>}
         <p>{itemLocation(current, connections)}</p>
         <div className="cc-operation-state" role="status">
           {!state && <p>{t("delivery.notSubmitted")}</p>}
@@ -128,11 +136,14 @@ export function ExternalSavePanel({
           {unchangedVerification && <p>{t("delivery.noUpdate")}</p>}
           {state === "confirmed" && !unchangedVerification && (
             <p>
-              {showVerification && !unverified
-                ? t("delivery.confirmed")
-                : t("delivery.savedPreviously")}
+              {showConfirmed ? t("delivery.confirmed") : t("delivery.savedPreviously")}
             </p>
           )}
+          {showConfirmed &&
+            current.externalRef &&
+            isCalendarHidden(current.externalRef, connections) && (
+              <p>{t("delivery.calendarHidden")}</p>
+            )}
           {state === "cancelled" && <p>{t("delivery.cancelled")}</p>}
           {state === "failed" && (
             <InlineError>
@@ -157,6 +168,7 @@ export function ExternalSavePanel({
         </div>
         {checking && <p role="status">{t("delivery.checking")}</p>}
         {error && <InlineError>{renderNotice(error)}</InlineError>}
+        {current.notes && <p>{current.notes}</p>}
         {!checking && (can(current, "edit") || can(current, "delete")) && (
           <div className="cc-inline-actions">
             {can(current, "edit") && (

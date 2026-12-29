@@ -1,6 +1,12 @@
 import { connectionName } from "../i18n/delivery.ts";
 import { t } from "../i18n/index.ts";
-import type { Calendar, CalendarItem, Connection, ConnectionName } from "./types.ts";
+import type {
+  Calendar,
+  CalendarItem,
+  Connection,
+  ConnectionName,
+  Destination,
+} from "./types.ts";
 export function locationLabel(
   name: ConnectionName | undefined,
   calendar: Pick<Calendar, "title" | "sourceTitle">,
@@ -27,6 +33,19 @@ export function itemLocation(
       title: op?.calendarTitle || t("destination.unavailable"),
       sourceTitle: op?.sourceTitle || "",
     },
+  );
+}
+
+export function isCalendarHidden(
+  target: Destination,
+  connections: readonly Connection[],
+) {
+  const connection = connections.find((c) => c.id === target.connectionId);
+  return (
+    connection?.state === "ready" &&
+    connection.capabilities.read &&
+    connection.calendars.some((c) => c.id === target.calendarId) &&
+    !connection.selectedCalendarIds.includes(target.calendarId)
   );
 }
 

@@ -42,7 +42,7 @@ export function useCalendarData(
   rangeStart: string,
   rangeEnd: string,
   readTimezone: () => Promise<string>,
-  setFeedback: (value: Notice | null, tone?: "info" | "error") => void,
+  setFeedback: (value: Notice | null, kind?: "info" | "error") => void,
 ) {
   const api = useRef(useAppApi()),
     { name } = useAppInfo();

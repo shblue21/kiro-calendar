@@ -1,5 +1,6 @@
 import { t } from "../i18n/index.ts";
 import type { CalendarViewItem as Item } from "./types";
+import { notice } from "../i18n/notice.ts";
 export function clock(minute: number) {
   return `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
 }
@@ -7,6 +8,20 @@ export function timeLabel(item: Item) {
   if (item.allDay) return t("common.allDay");
   if (item.timeLabels) return `${item.timeLabels.start}–${item.timeLabels.end}`;
   return `${clock(item.start)}–${item.end == null ? t("common.now") : clock(item.end)}`;
+}
+
+export function savedFilterNotice(
+  savedId: string,
+  periodItems: readonly Item[],
+  visibleItems: readonly Item[],
+  showEvents: boolean,
+) {
+  const isSavedItem = (item: Item) =>
+    item.storage === "local" && item.itemId === savedId;
+  if (visibleItems.some(isSavedItem) || !periodItems.some(isSavedItem)) return null;
+  return notice(
+    showEvents ? "calendar.savedOutsideSearch" : "calendar.savedEventsHidden",
+  );
 }
 
 export function deliveryLabel(state: Item["deliveryState"]): string {

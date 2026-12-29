@@ -42,6 +42,15 @@ export const ko = {
   "calendar.empty": "아직 표시할 일정이 없습니다",
   "calendar.periodEmpty": "이 기간에는 일정이 없습니다",
   "calendar.filtersHint": "검색어와 표시 조건을 확인하세요.",
+  "calendar.savedOnDate": "{date}에 일정을 저장했습니다.",
+  "calendar.savedOutsideRange":
+    "{date}에 일정을 저장했습니다. 현재 보고 있는 기간에 포함되지 않습니다.",
+  "calendar.savedOutsideSearch":
+    "일정을 저장했습니다. 현재 검색어와 일치하지 않습니다.",
+  "calendar.savedCrewHidden":
+    "일정을 저장했습니다. 설정에서 Crew Calendar 표시가 꺼져 있습니다.",
+  "calendar.savedEventsHidden":
+    "일정을 저장했습니다. 표시 메뉴에서 ‘일정·초안’이 꺼져 있습니다.",
   "calendar.emptyDescription":
     "Crew 일정, 보관한 초안과 선택한 외부 캘린더의 일정이 표시됩니다.",
   "calendar.periodEmptyDescription": "다른 기간으로 이동하거나 새 일정을 추가하세요.",
@@ -153,6 +162,8 @@ export const ko = {
     "일정이 변경되었습니다. 최신 내용을 확인한 뒤 다시 저장하세요.",
   "common.checkingTheSaveResult": "저장 결과를 확인하고 있습니다.",
   "delivery.confirmed": "저장 확인됨 · 외부 캘린더에서 다시 조회했습니다.",
+  "delivery.calendarHidden":
+    "일정이 보이지 않으면 설정 → 외부 캘린더 연결에서 이 캘린더가 선택되어 있는지 확인하세요.",
   "delivery.noUpdate": "새 확인 결과가 없습니다. 잠시 후 다시 확인해 주세요.",
   "delivery.savedPreviously": "외부 캘린더에 저장한 기록이 있습니다.",
   "delivery.cancelled": "외부 저장을 취소했습니다.",

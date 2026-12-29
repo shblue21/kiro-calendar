@@ -72,6 +72,7 @@
 
 .cc-editor-body > p {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .cc-editor form > :is(.cc-editor-confirm, .cc-inline-error) {

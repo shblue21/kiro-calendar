@@ -16,6 +16,14 @@ export function eventEnd(item: Pick<CalendarItem, "start" | "end">): string {
   );
 }
 
+export function overlapsRange(
+  item: Pick<CalendarItem, "start" | "end">,
+  rangeStart: number,
+  rangeEnd: number,
+) {
+  return Date.parse(item.start) < rangeEnd && Date.parse(eventEnd(item)) > rangeStart;
+}
+
 // Python str.split() uses Unicode White_Space plus the four information separators.
 // FEFF is deliberately retained; JavaScript trim()/\s would remove it.
 export function normalizeTitle(title: string): string {

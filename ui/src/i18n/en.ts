@@ -42,6 +42,13 @@ export const en = {
   "calendar.empty": "No events to display yet",
   "calendar.periodEmpty": "No events in this period",
   "calendar.filtersHint": "Check your search and display filters.",
+  "calendar.savedOnDate": "Event saved for {date}.",
+  "calendar.savedOutsideRange":
+    "Event saved for {date}. It’s outside the current view.",
+  "calendar.savedOutsideSearch": "Event saved. It doesn’t match your current search.",
+  "calendar.savedCrewHidden": "Event saved. Crew Calendar is hidden in Settings.",
+  "calendar.savedEventsHidden":
+    "Event saved. Events and drafts are hidden in the Show menu.",
   "calendar.emptyDescription":
     "Your Crew events, saved drafts and events from selected calendars appear here.",
   "calendar.periodEmptyDescription": "Choose another period or add an event.",
@@ -153,6 +160,8 @@ export const en = {
     "This event changed. Review the latest details before saving again.",
   "common.checkingTheSaveResult": "Checking the save result.",
   "delivery.confirmed": "Save confirmed · verified in the external calendar.",
+  "delivery.calendarHidden":
+    "If the event doesn’t appear in Crew, check that this calendar is selected under Settings → External calendar connections.",
   "delivery.noUpdate": "No new verification result is available. Try again shortly.",
   "delivery.savedPreviously":
     "This event was previously saved to the external calendar.",

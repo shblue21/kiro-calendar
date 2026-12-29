@@ -1,9 +1,16 @@
 import { bindLanguageSource } from "../i18n/locale.ts";
-import { deliveryLabel, sourceLabel, statusLabel } from "../calendar/format.ts";
+import {
+  deliveryLabel,
+  savedFilterNotice,
+  sourceLabel,
+  statusLabel,
+} from "../calendar/format.ts";
 import type { Connection } from "./types.ts";
+import { notice } from "../i18n/notice.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { civilDate } from "../calendar/dates.ts";
+import { isCalendarHidden } from "./location.ts";
 import { calendarItems, eventItems, mergeCalendarItems } from "./projection.ts";
 import type { CalendarEvent, CalendarItem } from "./types.ts";
 const base = civilDate("2030-01-07");
@@ -210,6 +217,65 @@ test("proposal acceptance keeps display identity, local visibility never changes
     0,
   );
 });
+test("a saved Crew event is filtered only if none of its day fragments are visible", () => {
+  const rows = calendarItems(
+    [{ ...draft, status: "confirmed" }],
+    base,
+    { first: 0, end: 7 },
+    "Asia/Seoul",
+    true,
+  );
+  assert.equal(savedFilterNotice(draft.id, rows, [rows[1]], true), null);
+  assert.equal(savedFilterNotice("outside", rows, [], true), null);
+  assert.deepEqual(
+    savedFilterNotice(draft.id, rows, [], true),
+    notice("calendar.savedOutsideSearch"),
+  );
+  assert.deepEqual(
+    savedFilterNotice(draft.id, rows, [], false),
+    notice("calendar.savedEventsHidden"),
+  );
+});
+
+test("only an accessible, unselected calendar on the saved connection is hidden", () => {
+  const target = { connectionId: "apple-local", calendarId: "work" };
+  const calendar = {
+    id: "work",
+    title: "Work",
+    sourceId: "one",
+    sourceTitle: "iCloud",
+    writable: false,
+  };
+  const connection: Connection = {
+    id: target.connectionId,
+    provider: "apple",
+    displayName: { kind: "system", key: "appleLocal" },
+    state: "ready",
+    capabilities: { read: true, create: false, reconcile: false },
+    calendars: [calendar, { ...calendar, id: "other", sourceId: "two" }],
+    selectedCalendarIds: ["other"],
+  };
+  assert.equal(isCalendarHidden(target, []), false);
+  assert.equal(
+    isCalendarHidden(target, [{ ...connection, selectedCalendarIds: [] }]),
+    true,
+  );
+  assert.equal(isCalendarHidden(target, [connection]), true);
+  assert.equal(
+    isCalendarHidden(target, [{ ...connection, selectedCalendarIds: ["work"] }]),
+    false,
+  );
+  assert.equal(isCalendarHidden(target, [{ ...connection, id: "elsewhere" }]), false);
+  assert.equal(isCalendarHidden(target, [{ ...connection, calendars: [] }]), false);
+  assert.equal(isCalendarHidden(target, [{ ...connection, state: "denied" }]), false);
+  assert.equal(
+    isCalendarHidden(target, [
+      { ...connection, capabilities: { ...connection.capabilities, read: false } },
+    ]),
+    false,
+  );
+});
+
 test("external delivery placeholders are not local events and disappear after provider confirmation", () => {
   const d: CalendarItem = {
     id: "pending",

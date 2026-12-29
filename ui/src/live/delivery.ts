@@ -10,7 +10,7 @@ export type DeliveryState = {
   unchangedVerification: boolean;
   error: Notice | null;
 };
-export const deliveryState = (item: CalendarItem): DeliveryState => ({
+const deliveryState = (item: CalendarItem): DeliveryState => ({
   item,
   busy: false,
   checking: false,

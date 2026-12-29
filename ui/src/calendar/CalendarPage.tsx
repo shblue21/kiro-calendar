@@ -3,12 +3,13 @@ import { Input } from "@kirocrew/app-sdk/ui";
 import type { EventSeed } from "./creation";
 import { useElementWidth } from "./useElementWidth";
 import { VIEW_LAYOUT } from "./layout";
-import { sourceLabel, deliveryLabel, statusLabel } from "./format";
+import { sourceLabel, deliveryLabel, statusLabel, savedFilterNotice } from "./format";
 import { Btn } from "@kirocrew/app-sdk/ui";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatDate, weekdays } from "../i18n/format.ts";
 import { t } from "../i18n/index.ts";
+import type { Notice } from "../i18n/notice.ts";
 import { ArrowUpRight, CalendarDays } from "../platform/kiro/icons";
 import { AgendaView } from "./AgendaView";
 import { CalendarToolbar } from "./CalendarToolbar";
@@ -34,6 +35,9 @@ function normalizeQuery(value: string) {
 type Props = {
   timezone: string;
   items: readonly CalendarViewItem[];
+  savedId?: string;
+  onSaveChecked: (message: Notice | null) => void;
+  onFiltersChange: () => void;
   weekStart: CivilDate;
   referenceTime: CalendarReferenceTime;
   view: CalendarView;
@@ -57,6 +61,9 @@ type Props = {
 export function CalendarPage({
   timezone,
   items: suppliedItems,
+  savedId,
+  onSaveChecked,
+  onFiltersChange,
   weekStart,
   referenceTime,
   view,
@@ -128,6 +135,12 @@ export function CalendarPage({
         : view === "month"
           ? formatDate(focusDate, { year: "numeric", month: "long" })
           : `${formatDate(dates[0])} – ${formatDate(dates[6])}`;
+  useEffect(onFiltersChange, [onFiltersChange, searchQuery, showEvents]);
+  // Check the first projection after a save, before later filter changes.
+  useEffect(() => {
+    if (!savedId) return;
+    onSaveChecked(savedFilterNotice(savedId, periodItems, canonicalItems, showEvents));
+  }, [savedId, canonicalItems, periodItems, showEvents, onSaveChecked]);
   useEffect(() => {
     if (jump) {
       setSelectedId(jump.id);
