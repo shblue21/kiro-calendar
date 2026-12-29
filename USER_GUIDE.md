@@ -33,6 +33,8 @@ Use the date picker to jump to a date. Search only covers the dates on screen. I
 
 Calendar uses the time zone of the machine running Crew. When the clocks go back, choose the UTC offset for any time that occurs twice. Calendar won't accept a time the clocks skip over. If the system time zone changes while you're editing, check the updated times before saving.
 
+Events and new drafts can last up to 168 hours. A week that includes a clock change can last 169 hours, so check the end time if Calendar asks you to shorten an event. You can still open an older draft over the limit and shorten it before saving.
+
 Crew events stay in this installation. They don't sync between Crew installations, and Calendar doesn't send reminders.
 
 ## Schedule from a conversation
@@ -43,13 +45,13 @@ Events you add from chat go to **Crew Calendar**. Open an event and choose **Ret
 
 ### Keep a draft
 
-If the time is tentative, ask Crew to keep a draft. In **Saved drafts**, choose **Original conversation** to reread the discussion or **Review and edit** to change the details.
+Crew only saves a draft when you ask for one. Try “Keep Friday's design review as a draft until we hear back.” In **Saved drafts**, choose **Original conversation** to reread the discussion or **Review and edit** to change the details.
 
 - **Save draft changes** keeps the draft for later.
 - To put it on your Crew calendar, select **Crew Calendar** under **Save to calendar** and choose **Save as event**.
 - To save it to [Apple Calendar](#connect-apple-calendar), choose a writable Apple calendar and select **Confirm on Mac**.
 
-Saving the draft as an event keeps its link to the original conversation. Crew only creates a saved draft when you ask for one.
+Saving the draft as an event keeps its link to the original conversation. If you confirm a draft in chat, Crew keeps its description unless you ask to change or clear it.
 
 ### Enable suggestions
 
@@ -101,7 +103,7 @@ Calendar can display existing all-day, multi-day and recurring Apple Calendar ev
 | What you see | What to check |
 | --- | --- |
 | Calendar is still loading after an update | Give Crew a few seconds to reload the app. If the time zone error stays on screen, choose **Check again**. |
-| An event is missing | Check the date range, search, display filters and selected calendars. Choose **Refresh events** if you saved it in another window. |
+| An event is missing | Check the date range, clear the search and make sure **Show > Events and drafts** is on. In **Calendar settings**, check **Show Crew Calendar** or select the Apple calendar you saved to. Choose **Refresh events** if you saved it in another window. |
 | Calendar can't read an event record | Other events remain available, but Calendar may block new saves to prevent duplicates. Keep the original file and [back up the app data](#data-and-permissions) before attempting repairs. |
 | Suggestions won't turn on | Check the hook, select at least one eligible chat and choose **Refresh settings**. Follow any setup or execution notice shown there. |
 | Calendar access is denied | Open **System Settings > Privacy & Security > Calendars** on the Mac running Crew. |
