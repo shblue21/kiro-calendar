@@ -86,7 +86,7 @@ export const ko = {
     other: "{date} 일정 {count}개 더 보기",
   },
   "calendar.clockChangeNotice":
-    "시각 변경이 있는 주입니다. 각 날짜 열의 시각을 기준으로 확인하세요.",
+    "날짜별 시간축을 확인하세요. 시각 아래의 + 또는 − 값은 UTC 오프셋입니다.",
   "calendar.dayLabel": "{month}월 {day}일 {weekday}요일",
   "common.now": "현재",
   "calendar.yearLegend":

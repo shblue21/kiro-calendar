@@ -253,7 +253,7 @@
 
 .cc-day-clock {
   position: absolute;
-  width: 54px;
+  width: max-content;
   text-align: right;
   right: 3px;
   transform: translateY(-100%);
@@ -270,4 +270,8 @@
 .cc-day-clock > span {
   display: block;
   white-space: nowrap;
+}
+
+.cc-day-clock > .cc-long-offset {
+  font-size: min(1em, 15px);
 }

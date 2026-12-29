@@ -84,7 +84,7 @@ export const en = {
     other: "Show {count} more events on {date}",
   },
   "calendar.clockChangeNotice":
-    "Clocks change this week. Check the time labels in each day column.",
+    "Check the time labels for each day. The + or − value below a time is its UTC offset.",
   "calendar.dayLabel": "{month}/{day} ({weekday})",
   "common.now": "Now",
   "calendar.yearLegend":

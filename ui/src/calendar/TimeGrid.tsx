@@ -28,6 +28,18 @@ type Props = {
   selectedId?: string;
   onSelect: (item: CalendarViewItem) => void;
 };
+
+function isLongOffset(offset: string) {
+  return offset.length > "+00:00".length;
+}
+
+function clockGutter(timeline: ReturnType<typeof dayTimeline>) {
+  const hasSecondOffset = timeline.ticks.some(
+    ({ label, offset }) => isLongOffset(offset) && label.includes(" UTC"),
+  );
+  return hasSecondOffset ? "72px" : "60px";
+}
+
 export function TimeGrid({
   timezone,
   searchQuery,
@@ -157,7 +169,9 @@ export function TimeGrid({
               style={
                 {
                   height: minuteOffset(timelines[day].durationMinutes),
-                  "--cc-clock-gutter": separateClocks ? "60px" : "0px",
+                  "--cc-clock-gutter": separateClocks
+                    ? clockGutter(timelines[day])
+                    : "0px",
                 } as CSSProperties
               }
               key={dateKey(date)}
@@ -191,8 +205,17 @@ export function TimeGrid({
                     className="cc-day-clock"
                     style={{ top: minuteOffset(tick.minute) }}
                   >
-                    {tick.label.split(" ").map((part) => (
-                      <span key={part}>{part}</span>
+                    {tick.label.split(" UTC").map((part) => (
+                      <span
+                        key={part}
+                        className={
+                          part === tick.offset && isLongOffset(part)
+                            ? "cc-long-offset"
+                            : undefined
+                        }
+                      >
+                        {part}
+                      </span>
                     ))}
                   </span>
                 ))}
