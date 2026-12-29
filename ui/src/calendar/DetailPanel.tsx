@@ -21,6 +21,7 @@ export function DetailPanel({ item, onClose, actions }: Props) {
       weekday: "short",
     });
   useEffect(() => {
+    if (document.activeElement?.matches(".cc-search-row input")) return;
     headingRef.current?.focus();
   }, [item.id]);
   return (

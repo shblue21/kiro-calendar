@@ -3,7 +3,7 @@ import { EventButton } from "./EventButton";
 import { calendarStyle } from "./color";
 import { sourceLabel, statusLabel } from "./format";
 import { Badge } from "@kirocrew/app-sdk/ui";
-import { Fragment } from "react";
+import { Fragment, useLayoutEffect, useRef } from "react";
 import { formatDate } from "../i18n/format.ts";
 import { t } from "../i18n/index.ts";
 import { ChevronRight } from "../platform/kiro/icons";
@@ -13,6 +13,7 @@ import { timeLabel } from "./format";
 import { EventMark } from "./EventMark";
 import type { CalendarViewItem } from "./types";
 type Props = {
+  searchQuery: string;
   items: readonly CalendarViewItem[];
   base: CivilDate;
   today: CivilDate;
@@ -21,6 +22,7 @@ type Props = {
   onSelect: (item: CalendarViewItem) => void;
 };
 export function AgendaView({
+  searchQuery,
   items,
   base,
   today,
@@ -28,6 +30,11 @@ export function AgendaView({
   selectedId,
   onSelect,
 }: Props) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [searchQuery]);
+
   const days = [...new Set(items.map((item) => item.day))].sort((a, b) => a - b);
   const monthOf = (day: number) => {
     const date = shift(base, day);
@@ -36,7 +43,7 @@ export function AgendaView({
   // Month headings only when the listed days span more than one month.
   const multiMonth = new Set(days.map(monthOf)).size > 1;
   return (
-    <div className="cc-agenda">
+    <div ref={scrollRef} className="cc-agenda">
       {days.map((day, index) => {
         const date = shift(base, day);
         const monthHeading =

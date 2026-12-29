@@ -26,6 +26,11 @@ import type {
 } from "./types";
 import { TimeGrid } from "./TimeGrid";
 import { YearView } from "./YearView";
+
+function normalizeQuery(value: string) {
+  return value.trim().toLowerCase();
+}
+
 type Props = {
   timezone: string;
   items: readonly CalendarViewItem[];
@@ -92,7 +97,7 @@ export function CalendarPage({
   const periodItems = suppliedItems.filter(
     (item) => item.day >= range.first && item.day < range.end,
   );
-  const searchQuery = query.trim().toLowerCase();
+  const searchQuery = normalizeQuery(query);
   const matches = (item: CalendarViewItem) =>
     showEvents &&
     (!searchQuery ||
@@ -148,6 +153,10 @@ export function CalendarPage({
     setShowEvents((value) => !value);
     setSelectedId(null);
   }
+  function changeSearch(value: string) {
+    setQuery(value);
+    if (normalizeQuery(value) !== searchQuery) setSelectedId(null);
+  }
   function closeSearch() {
     setQuery("");
     setSearchOpen(false);
@@ -155,8 +164,8 @@ export function CalendarPage({
   useEffect(() => {
     if (!selected) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !document.querySelector("dialog[open]"))
-        closeDetail();
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+      if (!document.querySelector("dialog[open]")) closeDetail();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -200,7 +209,7 @@ export function CalendarPage({
                             : t("common.thisWeek"),
                   })}
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
+                  onChange={(e) => changeSearch(e.target.value)}
                 />
               }
               meta={
@@ -281,7 +290,7 @@ export function CalendarPage({
                 <Btn
                   primary
                   onClick={() => {
-                    setQuery("");
+                    changeSearch("");
                     setShowEvents(true);
                     if (!filteredOut) {
                       onAdd({ date: focusDate });
@@ -319,6 +328,7 @@ export function CalendarPage({
               />
             ) : (
               <AgendaView
+                searchQuery={searchQuery}
                 items={canonicalItems}
                 base={weekStart}
                 today={shift(weekStart, referenceTime.day)}
