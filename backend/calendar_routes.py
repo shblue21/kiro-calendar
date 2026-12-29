@@ -5,7 +5,7 @@ import asyncio
 import logging
 from .composition import Services
 from .calendar_domain import CalendarError
-from .domain import DraftError, StorageUnavailable
+from .domain import DraftError, EventTooLong, StorageUnavailable
 from .entry_policy import view
 from .timezone import system_timezone
 
@@ -28,6 +28,10 @@ async def _run(request, ctx, action):
         return web.json_response(await action(Services(ctx.data_dir).calendar()))
     except CalendarError as exc:
         return web.json_response({"error": exc.message, "code": exc.code}, status=409)
+    except EventTooLong as exc:
+        return web.json_response(
+            {"error": str(exc), "code": "event_too_long"}, status=400
+        )
     except (StorageUnavailable, OSError):
         return web.json_response(
             {

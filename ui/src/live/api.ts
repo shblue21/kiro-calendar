@@ -11,6 +11,7 @@ const errorKeys = {
   storage_unavailable: "errors.storageUnavailable",
   delivery_unavailable: "errors.deliveryUnavailable",
   invalid_request: "editor.invalidFields",
+  event_too_long: "editor.eventTooLong",
   invalid_date: "time.invalid",
   invalid_range: "common.checkTheDateRange",
   invalid_action: "errors.requestFailed",

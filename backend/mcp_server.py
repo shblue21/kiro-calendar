@@ -55,7 +55,13 @@ TOOL = {
                 "type": "string",
                 "description": "e.g. 2026-10-01T19:00:00+09:00",
             },
-            "end": {"type": "string", "description": "Optional end time, same format"},
+            "end": {
+                "type": "string",
+                "description": (
+                    "Optional ISO timestamp with UTC offset, at most 168 hours after the start. "
+                    "Ask before shortening or splitting a draft."
+                ),
+            },
             "timezone": {"type": "string", "description": "IANA zone, e.g. Asia/Seoul"},
             "reason": {
                 "type": "string",
@@ -130,7 +136,10 @@ REGISTER_TOOL = {
             },
             "end": {
                 "type": "string",
-                "description": "Agreed ISO timestamp with UTC offset; no implicit duration",
+                "description": (
+                    "Agreed ISO timestamp with UTC offset, at most 168 hours after the start. "
+                    "No implicit duration. Ask before shortening or splitting an event."
+                ),
             },
             "timezone": {
                 "type": "string",

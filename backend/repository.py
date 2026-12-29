@@ -8,7 +8,13 @@ import re
 import tempfile
 from pathlib import Path
 from typing import Any, ContextManager, Protocol, Iterator
-from .domain import SCHEMA_VERSION, DraftError, ItemNotFound, StorageUnavailable
+from .domain import (
+    SCHEMA_VERSION,
+    DraftError,
+    ItemNotFound,
+    StorageUnavailable,
+    parse_time,
+)
 
 try:
     import fcntl
@@ -142,7 +148,6 @@ class JsonRepository:
                 )
                 or not isinstance(value.get("notes", ""), str)
                 or not isinstance(value.get("reason", ""), str)
-                or (value.get("end") is not None and not isinstance(value["end"], str))
             ):
                 raise ValueError("invalid item")
             ref = value.get("externalRef")
@@ -162,14 +167,18 @@ class JsonRepository:
                 )
             ):
                 raise ValueError("external reference does not belong to item")
-            from .domain import parse_time
 
             # Validate collection keys at the same boundary as the item itself.
             # Collection operations can then assume every decoded record is usable.
             parse_time(value.get("createdAt"), "createdAt")
-            value["start"] = parse_time(value["start"], "start").isoformat()
-            if value.get("end"):
-                value["end"] = parse_time(value["end"], "end").isoformat()
+            start = parse_time(value["start"], "start")
+            value["start"] = start.isoformat()
+            raw_end = value.get("end")
+            if value["status"] == "confirmed" or raw_end is not None:
+                end = parse_time(raw_end, "end")
+                if end <= start:
+                    raise ValueError("end must be after start")
+                value["end"] = end.isoformat()
             return value
         except FileNotFoundError as exc:
             raise ItemNotFound("unknown item") from exc

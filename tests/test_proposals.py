@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import unittest
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 from tests.support import use_timezone, TEST_TIMEZONE, local_time, ROOT, Services, load
@@ -36,10 +37,16 @@ class ProposalTest(unittest.TestCase):
 
     def test_explicit_drafts_remain_available_with_suggestions_off(self):
         first = self.store.create(FIELDS, A)[0]
+        self.assertIsNone(first["end"])
         repeated, duplicate = self.store.create(FIELDS, A)
+        utc_start = datetime.fromisoformat(FIELDS["start"]).astimezone(timezone.utc)
+        repeated_from_utc, _ = self.store.create(
+            {**FIELDS, "start": utc_start.isoformat(), "timezone": "UTC"}, A
+        )
         other = self.store.create(FIELDS, B)[0]
         self.assertTrue(duplicate)
         self.assertEqual(first, repeated)
+        self.assertEqual(first, repeated_from_utc)
         self.assertNotEqual(first["id"], other["id"])
         self.assertEqual(first["status"], "proposed")
         self.assertEqual(first["source"], "manual")

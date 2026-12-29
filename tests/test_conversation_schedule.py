@@ -11,6 +11,7 @@ from tests.support import use_timezone, TEST_TIMEZONE, local_time, Services, loa
 ConversationSchedule = load("conversation_schedule").ConversationSchedule
 CalendarError = load("calendar_domain").CalendarError
 DraftError = load("domain").DraftError
+EventTooLong = load("domain").EventTooLong
 StorageUnavailable = load("domain").StorageUnavailable
 event_service = load("event_service")
 host = load("host")
@@ -152,6 +153,35 @@ class ConversationScheduleTest(unittest.TestCase):
         self.assertNotIn("deletedAt", third)
         self.assertEqual(len(self.services.repository.items()), 3)
         self.assertEqual(self.services.repository.get_item(first["id"]), edited)
+
+    def test_draft_duration_limit_includes_exactly_seven_days(self):
+        fields = {**FIELDS, "end": local_time("2030-01-09T19:00:01")}
+        with self.assertRaises(EventTooLong):
+            self.services.drafts.create(fields, CALLER)
+        self.assertEqual(self.services.repository.items(), [])
+
+        fields["end"] = local_time("2030-01-09T19:00:00")
+        draft, _ = self.services.drafts.create(fields, CALLER)
+        saved = self.schedule.register(
+            self.fields(
+                end=fields["end"], draftId=draft["id"], revision=draft["revision"]
+            ),
+            CALLER,
+        )
+        self.assertEqual(saved["item"]["end"], fields["end"])
+
+    def test_existing_long_draft_can_be_shortened_without_blocking_other_drafts(self):
+        draft, _ = self.services.drafts.create(FIELDS, CALLER)
+        draft["end"] = local_time("2030-01-10T19:00:00")
+        self.services.repository.save_item(draft)
+
+        _, duplicate = self.services.drafts.create(
+            {**FIELDS, "start": local_time("2030-01-02T18:00:00")}, CALLER
+        )
+        self.assertFalse(duplicate)
+        self.assertEqual(self.services.repository.get_item(draft["id"]), draft)
+        edited = self.items.edit(draft["id"], {**FIELDS, "revision": draft["revision"]})
+        self.assertEqual(edited["end"], FIELDS["end"])
 
     def test_existing_draft_is_accepted_in_place_once(self):
         draft = self.services.drafts.create(FIELDS, CALLER)[0]

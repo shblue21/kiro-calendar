@@ -131,6 +131,8 @@ export const ko = {
   "editor.timezoneChanged":
     "시스템 시간대가 변경되어 입력 시각을 갱신했습니다. 내용을 확인한 뒤 다시 저장하세요.",
   "editor.invalidFields": "제목과 시작·종료 시간을 확인하세요.",
+  "editor.eventTooLong":
+    "일정은 최대 7일(168시간)까지 저장할 수 있습니다. 기간을 줄여 주세요.",
   "common.closeEditor": "작성 패널 닫기",
   "common.title": "제목",
   "common.start": "시작",

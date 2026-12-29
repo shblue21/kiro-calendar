@@ -7,7 +7,14 @@ import uuid
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
-from tests.support import use_timezone, FIELDS, TEST_TIMEZONE, external_calendar, load
+from tests.support import (
+    use_timezone,
+    FIELDS,
+    TEST_TIMEZONE,
+    external_calendar,
+    load,
+    local_time,
+)
 
 routes = load("calendar_routes")
 try:
@@ -77,6 +84,39 @@ class CalendarRouteTest(unittest.IsolatedAsyncioTestCase):
         ):
             response = await routes.timezone_get(Request(), self.ctx)
             self.assertEqual(response.status, 503)
+
+    async def test_invalid_end_does_not_shorten_an_existing_event(self):
+        services = routes.Services(self.ctx.data_dir)
+        items = services.calendar().items
+        create_fields = {
+            **FIELDS,
+            "end": local_time("2030-01-02T14:00:00"),
+            "destination": {"connectionId": "crew", "calendarId": "default"},
+        }
+        with patch.object(routes, "_owner", AsyncMock(return_value=None)):
+            for end in (None, False, 0, "", [], {}):
+                with self.subTest(end=end):
+                    item = items.create(
+                        {**create_fields, "requestId": uuid.uuid4().hex}
+                    )
+                    body = {**FIELDS, "end": end, "revision": item["revision"]}
+                    response = await routes.item_edit(
+                        Request(body, item_id=item["id"]), self.ctx
+                    )
+                    self.assertEqual(response.status, 400)
+                    self.assertEqual(services.repository.get_item(item["id"]), item)
+
+    async def test_overlong_event_returns_a_specific_input_error(self):
+        body = {
+            **FIELDS,
+            "end": local_time("2030-01-10T10:00:00"),
+            "destination": {"connectionId": "crew", "calendarId": "default"},
+            "requestId": uuid.uuid4().hex,
+        }
+        with patch.object(routes, "_owner", AsyncMock(return_value=None)):
+            response = await routes.item_create(Request(body), self.ctx)
+        self.assertEqual(response.status, 400)
+        self.assertEqual(json.loads(response.text)["code"], "event_too_long")
 
     async def test_direct_create_route_commits_a_local_event_and_replays(self):
         body = {

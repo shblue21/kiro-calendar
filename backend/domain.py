@@ -20,6 +20,10 @@ class DraftError(ValueError):
     pass
 
 
+class EventTooLong(DraftError):
+    """The requested event exceeds the maximum duration."""
+
+
 class ItemNotFound(DraftError):
     """A well-formed draft identifier does not exist."""
 
@@ -68,7 +72,7 @@ class DraftCandidate:
             raise DraftError("Draft arguments must be an object")
         title = _text(fields.get("title"), "title", TITLE_LIMIT, required=True)
         start = parse_time(fields.get("start"), "start")
-        end = parse_time(fields.get("end"), "end") if fields.get("end") else None
+        end = parse_time(fields["end"], "end") if "end" in fields else None
         if end is not None and end <= start:
             raise DraftError("end must be after start")
         tz_name = _text(fields.get("timezone"), "timezone", 64)
@@ -85,6 +89,11 @@ class DraftCandidate:
                 raise DraftError("UTC offset does not match timezone")
         reason = _text(fields.get("reason"), "reason", 300)
         return cls(title, start, end, tz_name, reason)
+
+    def check_duration(self) -> None:
+        # Existing drafts must remain readable for duplicate checks and corrections.
+        if self.end is not None and self.end - self.start > MAX_EVENT_DURATION:
+            raise EventTooLong("end must be at most 168 hours after start")
 
     def to_record(self, origin: dict[str, str], *, now: datetime) -> dict[str, Any]:
         session = origin["sessionKey"]

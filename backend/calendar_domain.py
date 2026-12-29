@@ -8,7 +8,6 @@ from .domain import (
     DraftError,
     parse_time,
     DEFAULT_EVENT_DURATION,
-    MAX_EVENT_DURATION,
     MAX_QUERY_DURATION,
     NOTES_LIMIT,
 )
@@ -96,9 +95,8 @@ def delivery_failure(exc: Exception, state: str) -> dict:
 
 def event_payload(fields: dict) -> dict:
     candidate = DraftCandidate.parse(fields)
+    candidate.check_duration()
     end = candidate.end or candidate.start + DEFAULT_EVENT_DURATION
-    if end - candidate.start > MAX_EVENT_DURATION:
-        raise DraftError("첫 버전에서는 7일 이내의 단일 일정을 저장할 수 있습니다.")
     if not candidate.timezone:
         raise DraftError("저장할 일정의 시간대를 선택하세요.")
     if fields.get("allDay") or fields.get("recurrence") or fields.get("attendees"):

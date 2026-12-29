@@ -131,6 +131,8 @@ export const en = {
   "editor.timezoneChanged":
     "The system time zone changed. Times have been updated. Review them before saving again.",
   "editor.invalidFields": "Check the title, start and end times.",
+  "editor.eventTooLong":
+    "Events can last up to 7 days (168 hours). Shorten the event and try again.",
   "common.closeEditor": "Close editor",
   "common.title": "Title",
   "common.start": "Start",

@@ -78,6 +78,40 @@ class EventTests(unittest.TestCase):
         )
         self.assertEqual(path.read_bytes(), original)
 
+    def test_invalid_event_end_is_isolated(self):
+        repo = self.services.repository
+        healthy = self.service.items.create(self.fields())
+        item = self.service.items.create(self.fields())
+        path = repo.item_path(item["id"])
+        del item["end"]
+        for fields in (
+            {},
+            {"end": None},
+            {"end": ""},
+            {"end": item["start"]},
+            {"start": FIELDS["end"], "end": FIELDS["start"]},
+        ):
+            with self.subTest(fields=fields):
+                repo.save_item({**item, **fields})
+                original = path.read_bytes()
+                rows = self.service.list_items()
+                self.assertEqual([row["id"] for row in rows["items"]], [healthy["id"]])
+                self.assertEqual([e["itemId"] for e in rows["errors"]], [item["id"]])
+                with self.assertRaises(StorageUnavailable):
+                    repo.items(strict=True)
+                self.assertEqual(path.read_bytes(), original)
+
+    def test_drafts_without_end_remain_readable(self):
+        fields = FIELDS.copy()
+        del fields["end"]
+        draft, _ = self.services.drafts.create(fields, ORIGIN)
+        self.assertIsNone(draft["end"])
+        self.assertEqual(self.services.repository.items(strict=True), [draft])
+        dismissed = self.service.items.dismiss(
+            draft["id"], {"revision": draft["revision"]}
+        )
+        self.assertEqual(self.services.repository.items(strict=True), [dismissed])
+
     def test_delivery_faults_do_not_hide_healthy_local_items(self):
         local = self.service.items.create(self.fields())
         legacy = self.root / "calendar/operations"

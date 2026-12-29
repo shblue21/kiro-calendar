@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Callable
 import uuid
-from .domain import DraftCandidate, DraftError
+from .domain import DraftCandidate, DraftError, parse_time
 from .repository import Repository
 
 
@@ -26,6 +26,7 @@ class DraftService:
         if not session:
             raise DraftError("caller conversation is unknown; draft not saved")
         candidate = DraftCandidate.parse(fields)
+        candidate.check_duration()
         with self.repository.transaction():
             # Creation time is assigned inside the shared write lock.
             stamp = now or self.clock()
@@ -37,7 +38,7 @@ class DraftService:
                     if item["status"] == "proposed"
                     and not item.get("deletedAt")
                     and item["title"].casefold() == candidate.title.casefold()
-                    and DraftCandidate.parse(item).start == candidate.start
+                    and parse_time(item["start"], "start") == candidate.start
                 ),
                 None,
             )
