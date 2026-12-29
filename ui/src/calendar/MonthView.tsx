@@ -7,7 +7,7 @@ import { t } from "../i18n/index.ts";
 import { DateBadge } from "./DateBadge";
 import { dateKey, shift } from "./dates";
 import type { CivilDate } from "./dates.ts";
-import { statusLabel, timeLabel } from "./format";
+import { clock, statusLabel, timeLabel } from "./format";
 import { monthDates } from "./period";
 import type { CalendarViewItem } from "./types";
 type Props = {
@@ -76,6 +76,11 @@ export function MonthView({
               </button>
               {list.slice(0, 3).map((item) => {
                 const status = statusLabel(item);
+                const time = timeLabel(item);
+                const startTime = item.allDay
+                  ? time
+                  : (item.timeLabels?.start ?? clock(item.start));
+                const offset = item.timeLabels?.offset;
                 return (
                   <EventButton
                     eventId={item.id}
@@ -83,18 +88,20 @@ export function MonthView({
                     selected={selectedId === item.id}
                     key={item.id}
                     style={calendarStyle(item.calendarColor)}
-                    className="cc-month-item cc-event"
-                    aria-label={[status, item.title, timeLabel(item)]
-                      .filter(Boolean)
-                      .join(", ")}
-                    title={[status, item.title, timeLabel(item)]
-                      .filter(Boolean)
-                      .join(" · ")}
+                    className={`cc-month-item cc-event${offset ? " cc-month-item-offset" : ""}`}
+                    aria-label={[status, item.title, time].filter(Boolean).join(", ")}
+                    title={[status, item.title, time].filter(Boolean).join(" · ")}
                     onClick={() => onSelect(item)}
                   >
                     {status && <span className="cc-event-status">{status}</span>}
                     <span className="cc-month-item-time">
-                      {item.allDay ? t("common.allDay") : timeLabel(item).split("–")[0]}
+                      {startTime}
+                      {offset && (
+                        <>
+                          {" "}
+                          <span>UTC{offset}</span>
+                        </>
+                      )}
                     </span>
                     <span>{item.title}</span>
                   </EventButton>

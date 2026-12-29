@@ -5,7 +5,7 @@ import { defaultEventWallTimes, type EventTimes } from "../calendar/creation";
 import { Btn, Badge } from "@kirocrew/app-sdk/ui";
 import type { ReactNode } from "react";
 import { useLayoutEffect, useRef, useState } from "react";
-import type { CivilDate } from "../calendar/dates.ts";
+import { instantMs, type CivilDate } from "../calendar/dates.ts";
 import { editTime, resolveTime, rezoneTime, timeSelection } from "../calendar/time";
 import { t } from "../i18n/index.ts";
 import type { Notice } from "../i18n/notice.ts";
@@ -145,10 +145,8 @@ export function EventForm({
         start: resolveTime(values.start, timezone),
         end: resolveTime(values.end, timezone),
       };
-      if (
-        !normalizeTitle(fields.title) ||
-        Date.parse(fields.end) <= Date.parse(fields.start)
-      )
+      const validRange = instantMs(fields.start) < instantMs(fields.end);
+      if (!normalizeTitle(fields.title) || !validRange)
         throw new NoticeError(notice("editor.invalidFields"));
       const textError = eventTextError(fields);
       if (textError) throw new NoticeError(notice(textError));

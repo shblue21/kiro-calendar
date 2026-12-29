@@ -7,7 +7,7 @@ import {
   connectionNotice,
 } from "../i18n/delivery.ts";
 import { en } from "../i18n/en.ts";
-import { formatEventStart, weekdays } from "../i18n/format.ts";
+import { formatDateTime, formatEventStart, weekdays } from "../i18n/format.ts";
 import { resolveLocale, t } from "../i18n/index.ts";
 import { ko } from "../i18n/ko.ts";
 import { bindLanguageSource } from "../i18n/locale.ts";
@@ -128,8 +128,10 @@ test("history uses the display zone and includes seconds only when needed", () =
 
 test("history keeps local seconds when historical offsets include seconds", () => {
   const zone = "Asia/Seoul";
-  const start = formatEventStart("1900-01-15T14:00:00+08:27:52", zone);
+  const instant = "1900-01-15T14:00:00+08:27:52";
+  const start = formatEventStart(instant, zone);
   assert.equal(start.dateTime, "1900-01-15T05:32:08.000Z");
+  assert.equal(formatDateTime(instant, zone), formatDateTime(start.dateTime, zone));
   assert.match(start.label, /2:00\s*PM/);
   assert.match(formatEventStart("1900-01-15T05:33:00Z", zone).label, /2:00:52/);
 });

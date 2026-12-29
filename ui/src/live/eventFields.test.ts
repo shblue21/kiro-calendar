@@ -2,7 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { eventTextError, normalizeTitle } from "./eventFields.ts";
+import { eventTextError, normalizeTitle, overlapsRange } from "./eventFields.ts";
+
+test("an empty range does not overlap an event spanning its boundary", () => {
+  const item = {
+    start: "2011-12-30T09:00:00Z",
+    end: "2011-12-30T11:00:00Z",
+  };
+  const boundary = Date.parse("2011-12-30T10:00:00Z");
+  assert.equal(overlapsRange(item, boundary, boundary), false);
+});
 
 test("text limits count code points for emoji and combining characters", () => {
   for (const title of ["a".repeat(120), "😀".repeat(120), "e\u0301".repeat(60)]) {

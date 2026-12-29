@@ -1,6 +1,6 @@
 import { calendarColor, itemColor, itemLocation, locationLabel } from "./location.ts";
 import type { CivilDate } from "../calendar/dates.ts";
-import { civilDate, dateKey, dayOffset, shift } from "../calendar/dates.ts";
+import { civilDate, dateKey, dayOffset, instantMs, shift } from "../calendar/dates.ts";
 import { dayBounds, intervalLabels, zonedInput } from "../calendar/time.ts";
 import type { CalendarViewItem } from "../calendar/types.ts";
 import { t } from "../i18n/index.ts";
@@ -16,8 +16,8 @@ export function eventItems(
   },
   zone: string,
 ): CalendarViewItem[] {
-  const start = new Date(event.start),
-    end = new Date(event.end);
+  const start = new Date(instantMs(event.start)),
+    end = new Date(instantMs(event.end));
   if (!Number.isFinite(+start) || !Number.isFinite(+end) || end <= start) return [];
   const startWall = zonedInput(start, zone);
   const interval = {
@@ -30,9 +30,10 @@ export function eventItems(
   const first = event.allDay
     ? dayOffset(event.startDate, base)
     : dayOffset(startWall.slice(0, 10), base);
-  const last = event.allDay
-    ? dayOffset(event.endDate, base) - 1
-    : dayOffset(zonedInput(new Date(+end - 1), zone).slice(0, 10), base);
+  // A rollback can put the local end date before the start date of a timed event.
+  const limit = event.allDay
+    ? Math.min(range.end, dayOffset(event.endDate, base))
+    : range.end;
   const occurrenceKey = JSON.stringify([
     "event",
     event.connectionId ?? null,
@@ -41,19 +42,22 @@ export function eventItems(
     start.getTime(),
   ]);
   const rows: CalendarViewItem[] = [];
-  for (
-    let day = Math.max(first, range.first);
-    day <= Math.min(last, range.end - 1);
-    day++
-  ) {
+  for (let day = Math.max(first, range.first); day < limit; day++) {
     const bounds = dayBounds(dateKey(shift(base, day)), zone);
+    if (!event.allDay && +end <= bounds.startMs) break;
     if (bounds.durationMinutes === 0) continue;
     const segmentStart = Math.max(+start, bounds.startMs),
       segmentEnd = Math.min(+end, bounds.endMs);
     if (!event.allDay && segmentEnd <= segmentStart) continue;
-    // Day segments ending at the day boundary use 24:00.
-    const needsSegmentLabels =
-      !event.allDay && (+start < bounds.startMs || +end >= bounds.endMs);
+    let timeLabels = interval.timeLabels;
+    if (timeLabels && (+start < bounds.startMs || +end >= bounds.endMs)) {
+      timeLabels = bounds.clockChanges
+        ? intervalLabels(segmentStart, segmentEnd, zone, bounds.endMs)
+        : {
+            start: segmentStart === bounds.startMs ? "00:00" : timeLabels.start,
+            end: segmentEnd === bounds.endMs ? "24:00" : timeLabels.end,
+          };
+    }
     rows.push({
       id: `event:${JSON.stringify([event.connectionId ?? null, event.calendarId, event.eventId, event.start, day])}`,
       occurrenceKey,
@@ -61,9 +65,7 @@ export function eventItems(
       title: event.title,
       start: event.allDay ? 0 : (segmentStart - bounds.startMs) / 60000,
       end: event.allDay ? undefined : (segmentEnd - bounds.startMs) / 60000,
-      timeLabels: needsSegmentLabels
-        ? intervalLabels(segmentStart, segmentEnd, zone, bounds.endMs)
-        : interval.timeLabels,
+      timeLabels,
       interval,
       allDay: event.allDay,
       source: "",
@@ -77,6 +79,7 @@ export function eventItems(
       itemId: event.itemId,
       providerEvent: event,
     });
+    if (!event.allDay && +end <= bounds.endMs) break;
   }
   return rows;
 }

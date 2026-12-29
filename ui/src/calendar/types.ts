@@ -1,3 +1,11 @@
+/** The offset applies to both endpoints unless the end offset differs. */
+export type TimeLabels = {
+  start: string;
+  end: string;
+  offset?: string;
+  endOffset?: string;
+};
+
 /** Week-relative display model, not a provider API or scheduling contract. */
 export type CalendarViewItem = {
   id: string;
@@ -9,12 +17,12 @@ export type CalendarViewItem = {
   start: number;
   end?: number;
   /** Human-readable local times, separate from the elapsed-time axis. */
-  timeLabels?: { start: string; end: string };
+  timeLabels?: TimeLabels;
   /** Whole occurrence for details, independent of the visible day fragment. */
   interval: {
     startDate: string;
     endDate: string;
-    timeLabels?: { start: string; end: string };
+    timeLabels?: TimeLabels;
   };
   /** Origin label only. Never a delivery status. */
   source: string;

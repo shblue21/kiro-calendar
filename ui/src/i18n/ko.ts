@@ -43,6 +43,8 @@ export const ko = {
   "calendar.periodEmpty": "이 기간에는 일정이 없습니다",
   "calendar.filtersHint": "검색어와 표시 조건을 확인하세요.",
   "calendar.savedOnDate": "{date}에 일정을 저장했습니다.",
+  "calendar.savedOnDifferentDay":
+    "일정을 저장했습니다. 시작일은 {date}이고, 달력 기준 날짜는 {displayDate}입니다.",
   "calendar.savedOutsideRange":
     "{date}에 일정을 저장했습니다. 현재 보고 있는 기간에 포함되지 않습니다.",
   "calendar.savedOutsideSearch":
@@ -103,7 +105,7 @@ export const ko = {
     "존재하지 않거나 시간 변경으로 두 번 존재하는 시각입니다. 다른 시각을 선택하세요.",
   "common.checkTheDateRange": "조회 날짜 범위를 확인하세요.",
   "time.offsetRequired": "반복되는 시각의 UTC 오프셋을 선택하세요.",
-  "time.invalid": "존재하지 않는 날짜·시각입니다. 다른 시각을 선택하세요.",
+  "time.invalid": "존재하지 않는 날짜 또는 시각입니다. 다른 날짜나 시각을 선택하세요.",
   "common.externalCalendarConnections": "외부 캘린더 연결",
   "common.refreshConnections": "연결 다시 확인",
   "connections.empty": "외부 연결이 없습니다. Crew Calendar는 계속 사용할 수 있습니다.",

@@ -43,6 +43,8 @@ export const en = {
   "calendar.periodEmpty": "No events in this period",
   "calendar.filtersHint": "Check your search and display filters.",
   "calendar.savedOnDate": "Event saved for {date}.",
+  "calendar.savedOnDifferentDay":
+    "Event saved. It starts on {date}. The calendar groups it under {displayDate}.",
   "calendar.savedOutsideRange":
     "Event saved for {date}. It’s outside the current view.",
   "calendar.savedOutsideSearch": "Event saved. It doesn’t match your current search.",
@@ -101,7 +103,7 @@ export const en = {
     "This time does not exist or occurs twice due to a clock change. Choose another time.",
   "common.checkTheDateRange": "Check the date range.",
   "time.offsetRequired": "Choose a UTC offset for the repeated time.",
-  "time.invalid": "This date or time does not exist. Choose another time.",
+  "time.invalid": "This date or time doesn’t exist. Choose a different date or time.",
   "common.externalCalendarConnections": "External calendar connections",
   "common.refreshConnections": "Refresh connections",
   "connections.empty": "No external connections. You can still use Crew Calendar.",

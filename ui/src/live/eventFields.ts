@@ -1,3 +1,4 @@
+import { instantMs } from "../calendar/dates.ts";
 import type { CalendarItem } from "./types.ts";
 export const TITLE_LIMIT = 120;
 export const NOTES_LIMIT = 2000;
@@ -12,7 +13,7 @@ export type EventFields = {
 export function eventEnd(item: Pick<CalendarItem, "start" | "end">): string {
   return (
     item.end ||
-    new Date(Date.parse(item.start) + DEFAULT_EVENT_DURATION_MS).toISOString()
+    new Date(instantMs(item.start) + DEFAULT_EVENT_DURATION_MS).toISOString()
   );
 }
 
@@ -21,7 +22,11 @@ export function overlapsRange(
   rangeStart: number,
   rangeEnd: number,
 ) {
-  return Date.parse(item.start) < rangeEnd && Date.parse(eventEnd(item)) > rangeStart;
+  return (
+    rangeStart < rangeEnd &&
+    instantMs(item.start) < rangeEnd &&
+    instantMs(eventEnd(item)) > rangeStart
+  );
 }
 
 // Python str.split() uses Unicode White_Space plus the four information separators.

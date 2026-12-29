@@ -1,5 +1,4 @@
-import { Temporal } from "@js-temporal/polyfill";
-import type { CivilDate } from "../calendar/dates.ts";
+import { instantMs, type CivilDate } from "../calendar/dates.ts";
 import type { Locale } from "./locale.ts";
 import { locale } from "./locale.ts";
 const formats = new Map<string, Intl.DateTimeFormat>();
@@ -43,13 +42,10 @@ export const formatDateTime = (instant: string, zone: string) =>
     dateStyle: "medium",
     timeStyle: "medium",
     timeZone: zone,
-  }).format(new Date(instant));
+  }).format(instantMs(instant));
 
 export function formatEventStart(instant: string, zone: string) {
-  const date = new Date(instant);
-  // Date cannot parse historical UTC offsets that include seconds.
-  if (Number.isNaN(date.getTime()))
-    date.setTime(Temporal.Instant.from(instant).epochMilliseconds);
+  const date = new Date(instantMs(instant));
   const hasSeconds = dateFormatter({ timeZone: zone, second: "numeric" })
     .formatToParts(date)
     .some(({ type, value }) => type === "second" && Number(value) !== 0);

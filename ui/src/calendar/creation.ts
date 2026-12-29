@@ -18,6 +18,7 @@ export function defaultEventWallTimes(date: CivilDate) {
 /** Grid coordinates represent elapsed time, including repeated/missing DST hours. */
 export function seedAtMinute(date: CivilDate, zone: string, minute: number): EventSeed {
   const day = dayBounds(dateKey(date), zone);
+  if (day.durationMinutes === 0) return { date };
   const snapped = Math.max(
     0,
     Math.min(day.durationMinutes - 15, Math.floor(minute / 15) * 15),

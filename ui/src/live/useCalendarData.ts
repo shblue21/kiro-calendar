@@ -91,7 +91,9 @@ export function useCalendarData(
     window.addEventListener("focus", handleFocus);
     return () => window.removeEventListener("focus", handleFocus);
   }, [refreshTimezone]);
-  const hasSelection = connections?.some((c) => c.selectedCalendarIds.length) ?? false;
+  const shouldLoadEvents =
+    rangeStart !== rangeEnd &&
+    (connections?.some((c) => c.selectedCalendarIds.length) ?? false);
   const eventKey = JSON.stringify([
     base,
     rangeStart,
@@ -99,7 +101,7 @@ export function useCalendarData(
     connections?.map((c) => [c.id, c.state, c.selectedCalendarIds]),
   ]);
   const currentEvents =
-    hasSelection && eventResult?.key === eventKey ? eventResult : null;
+    shouldLoadEvents && eventResult?.key === eventKey ? eventResult : null;
   const loadRecords = useCallback(async () => {
     const seq = ++recordSequence.current;
     pendingSources.current?.add("records");
@@ -191,7 +193,7 @@ export function useCalendarData(
   const loadEvents = useCallback(async () => {
     const seq = ++eventSequence.current;
     try {
-      if (!hasSelection) {
+      if (!shouldLoadEvents) {
         setEventResult(null);
         return;
       }
@@ -219,7 +221,7 @@ export function useCalendarData(
       if (seq === eventSequence.current)
         setRefreshPhase((phase) => (phase === "events" ? "idle" : phase));
     }
-  }, [base, rangeStart, rangeEnd, eventKey, hasSelection]);
+  }, [base, rangeStart, rangeEnd, eventKey, shouldLoadEvents]);
   useEffect(() => {
     void loadRecords();
     void loadConnection();
@@ -270,7 +272,8 @@ export function useCalendarData(
     events: currentEvents?.events ?? EMPTY_EVENTS,
     connections: connections ?? [],
     connectionsLoading: connections === null,
-    externalLoading: connections === null || (hasSelection && currentEvents === null),
+    externalLoading:
+      connections === null || (shouldLoadEvents && currentEvents === null),
     recordError,
     eventError: currentEvents?.error ?? null,
     connectionError,

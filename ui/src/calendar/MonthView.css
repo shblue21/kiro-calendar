@@ -77,12 +77,16 @@
   cursor: pointer;
 }
 
+.cc-month-item-offset {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .cc-month-item .cc-event-status {
   grid-column: 1 / -1;
   justify-self: start;
 }
 
-.cc-month-item span:last-child {
+.cc-month-item > span:last-child {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -92,6 +96,10 @@
   flex-shrink: 0;
   color: var(--muted);
   font-size: var(--text-xs);
+}
+
+.cc-month-item-time > span {
+  white-space: nowrap;
 }
 
 .cc-month-more {
@@ -112,7 +120,7 @@
     display: none;
   }
 
-  .cc-month-item span:last-child {
+  .cc-month-item > span:last-child {
     grid-column: 1 / -1;
   }
 }

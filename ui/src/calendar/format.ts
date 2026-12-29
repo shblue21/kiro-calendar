@@ -6,8 +6,13 @@ export function clock(minute: number) {
 }
 export function timeLabel(item: Item) {
   if (item.allDay) return t("common.allDay");
-  if (item.timeLabels) return `${item.timeLabels.start}–${item.timeLabels.end}`;
-  return `${clock(item.start)}–${item.end == null ? t("common.now") : clock(item.end)}`;
+  const { start, end, offset, endOffset } = item.timeLabels ?? {
+    start: clock(item.start),
+    end: item.end == null ? t("common.now") : clock(item.end),
+  };
+  if (offset && endOffset) return `${start} UTC${offset}–${end} UTC${endOffset}`;
+  const label = `${start}–${end}`;
+  return offset ? `${label} UTC${offset}` : label;
 }
 
 export function savedFilterNotice(

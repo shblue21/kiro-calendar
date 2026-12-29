@@ -7,7 +7,7 @@ import { Fragment, useLayoutEffect, useRef } from "react";
 import { formatDate } from "../i18n/format.ts";
 import { t } from "../i18n/index.ts";
 import { ChevronRight } from "../platform/kiro/icons";
-import { dateKey, shift } from "./dates";
+import { civilDate, dateKey, shift } from "./dates";
 import type { CivilDate } from "./dates.ts";
 import { timeLabel } from "./format";
 import { EventMark } from "./EventMark";
@@ -21,6 +21,19 @@ type Props = {
   selectedId?: string;
   onSelect: (item: CalendarViewItem) => void;
 };
+function agendaDateLabel(item: CalendarViewItem, dayKey: string) {
+  const { startDate, endDate } = item.interval;
+  // Segments carried over from an earlier day start at minute zero.
+  if (item.allDay || item.start === 0 || startDate === dayKey) return null;
+
+  const start = civilDate(startDate);
+  const label = formatDate(start, { month: "short", day: "numeric" });
+  if (startDate === endDate) return label;
+
+  const day = civilDate(dayKey);
+  const month = start.month === day.month ? undefined : "short";
+  return `${label}–${formatDate(day, { month, day: "numeric" })}`;
+}
 export function AgendaView({
   searchQuery,
   items,
@@ -46,6 +59,7 @@ export function AgendaView({
     <div ref={scrollRef} className="cc-agenda">
       {days.map((day, index) => {
         const date = shift(base, day);
+        const dayKey = dateKey(date);
         const monthHeading =
           multiMonth && (index === 0 || monthOf(days[index - 1]) !== monthOf(day));
         const list = items
@@ -66,32 +80,43 @@ export function AgendaView({
                   day: "numeric",
                   weekday: "short",
                 })}
-                {dateKey(date) === dateKey(today) && (
+                {dayKey === dateKey(today) && (
                   <Badge variant="aim">{t("common.today")}</Badge>
                 )}
               </h3>
-              {list.map((item) => (
-                <EventButton
-                  eventId={item.id}
-                  registerButton={registerButton}
-                  selected={selectedId === item.id}
-                  key={item.id}
-                  style={calendarStyle(item.calendarColor)}
-                  className="cc-agenda-item cc-event"
-                  onClick={() => onSelect(item)}
-                >
-                  <span className="cc-agenda-time">{timeLabel(item)}</span>
-                  <span className="cc-agenda-title">
-                    <EventMark />
-                    {item.title}
-                  </span>
-                  <span className="cc-agenda-source">{sourceLabel(item)}</span>
-                  {statusLabel(item) && (
-                    <span className="cc-agenda-delivery">{statusLabel(item)}</span>
-                  )}
-                  <ChevronRight size={14} />
-                </EventButton>
-              ))}
+              {list.map((item) => {
+                const dateLabel = agendaDateLabel(item, dayKey);
+                return (
+                  <EventButton
+                    eventId={item.id}
+                    registerButton={registerButton}
+                    selected={selectedId === item.id}
+                    key={item.id}
+                    style={calendarStyle(item.calendarColor)}
+                    className="cc-agenda-item cc-event"
+                    onClick={() => onSelect(item)}
+                  >
+                    <span className="cc-agenda-time">
+                      {dateLabel && (
+                        <>
+                          {dateLabel}
+                          <br />
+                        </>
+                      )}
+                      {timeLabel(item)}
+                    </span>
+                    <span className="cc-agenda-title">
+                      <EventMark />
+                      {item.title}
+                    </span>
+                    <span className="cc-agenda-source">{sourceLabel(item)}</span>
+                    {statusLabel(item) && (
+                      <span className="cc-agenda-delivery">{statusLabel(item)}</span>
+                    )}
+                    <ChevronRight size={14} />
+                  </EventButton>
+                );
+              })}
             </section>
           </Fragment>
         );

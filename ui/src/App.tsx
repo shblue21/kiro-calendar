@@ -16,7 +16,12 @@ import {
 import { CalendarPage } from "./calendar/CalendarPage";
 import { dateKey, dayOffset, monday, shift } from "./calendar/dates";
 import { calendarRange } from "./calendar/period";
-import { dateRangeInstants, zonedDay, zonedInput } from "./calendar/time";
+import {
+  dateRangeInstants,
+  eventStartDates,
+  zonedDay,
+  zonedInput,
+} from "./calendar/time";
 import type { CalendarLayout, CalendarView } from "./calendar/types";
 import { t } from "./i18n/index.ts";
 import { formatDate } from "./i18n/format.ts";
@@ -269,10 +274,11 @@ function CalendarWorkspace({
     });
   }
   function selectDraft(draft: CalendarItem) {
-    setFocusDate(zonedDay(draft.start, timezone));
+    const { displayDate } = eventStartDates(draft.start, timezone);
+    setFocusDate(displayDate);
     setPage("calendar");
     setJump({
-      id: `draft:${draft.id}@${dayOffset(zonedInput(draft.start, timezone).slice(0, 10), weekStart)}`,
+      id: `draft:${draft.id}@${dayOffset(dateKey(displayDate), weekStart)}`,
       serial: Date.now(),
     });
     edit(draft);
@@ -293,15 +299,21 @@ function CalendarWorkspace({
     const item = records.find((r) => r.id === pendingSave.id);
     if (!item || item.revision !== pendingSave.revision) return;
 
-    const savedDate = () =>
-      formatDate(zonedDay(item.start, timezone), { dateStyle: "long" });
+    const dateNotice = (key: "calendar.savedOnDate" | "calendar.savedOutsideRange") => {
+      const { localDate, displayDate } = eventStartDates(item.start, timezone);
+      const date = formatDate(localDate, { dateStyle: "long" });
+      if (localDate.equals(displayDate)) return notice(key, { date });
+      return notice("calendar.savedOnDifferentDay", {
+        date,
+        displayDate: formatDate(displayDate, { dateStyle: "long" }),
+      });
+    };
     let message = filterNotice;
-    if (page !== "calendar")
-      message = notice("calendar.savedOnDate", { date: savedDate() });
+    if (page !== "calendar") message = dateNotice("calendar.savedOnDate");
     else if (preferences?.showCrew === false)
       message = notice("calendar.savedCrewHidden");
     else if (!overlapsRange(item, Date.parse(rangeStart), Date.parse(rangeEnd)))
-      message = notice("calendar.savedOutsideRange", { date: savedDate() });
+      message = dateNotice("calendar.savedOutsideRange");
     if (!message) return;
     setFeedbackState((current) =>
       current?.undo || current?.kind === "error"

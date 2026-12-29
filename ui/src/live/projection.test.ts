@@ -4,6 +4,7 @@ import {
   savedFilterNotice,
   sourceLabel,
   statusLabel,
+  timeLabel,
 } from "../calendar/format.ts";
 import type { Connection } from "./types.ts";
 import { notice } from "../i18n/notice.ts";
@@ -46,7 +47,7 @@ test("exclusive all-day end does not add the following day", () => {
     items.map((i) => i.day),
     [0, 1],
   );
-  assert.ok(items.every((i) => i.allDay));
+  assert.ok(items.every((i) => i.allDay && i.timeLabels === undefined));
   assert.deepEqual(items[0].interval, {
     startDate: "2030-01-07",
     endDate: "2030-01-08",
@@ -61,6 +62,13 @@ test("details retain the whole occurrence when the view clips days or ends at mi
     endDate: "2030-01-08",
     timeLabels: { start: "23:00", end: "01:00" },
   });
+  const [fullDay] = eventItems(
+    { ...event, end: "2030-01-09T01:00:00+09:00" },
+    base,
+    { first: 1, end: 2 },
+    "Asia/Seoul",
+  );
+  assert.equal(timeLabel(fullDay), "00:00–24:00");
   const [midnight] = eventItems(
     { ...event, end: "2030-01-08T00:00:00+09:00" },
     base,
@@ -73,6 +81,64 @@ test("details retain the whole occurrence when the view clips days or ends at mi
     endDate: "2030-01-08",
     timeLabels: { start: "23:00", end: "00:00" },
   });
+});
+test("a skipped midnight keeps the previous day's offset at 24:00", () => {
+  const items = eventItems(
+    {
+      ...event,
+      start: "2026-09-05T23:59:00-04:00",
+      end: "2026-09-06T01:00:00-03:00",
+    },
+    civilDate("2026-09-05"),
+    { first: 0, end: 2 },
+    "America/Santiago",
+  );
+  assert.deepEqual(items.map(timeLabel), ["23:59–24:00"]);
+  assert.deepEqual(items[0].interval.timeLabels, {
+    start: "23:59",
+    end: "01:00",
+    offset: "-04:00",
+    endOffset: "-03:00",
+  });
+});
+test("a jump from 22:59 to midnight uses the new offset at 24:00", () => {
+  const items = eventItems(
+    {
+      ...event,
+      start: "2026-03-28T22:59:00-02:00",
+      end: "2026-03-29T00:01:00-01:00",
+    },
+    civilDate("2026-03-28"),
+    { first: 0, end: 2 },
+    "America/Nuuk",
+  );
+  assert.deepEqual(items.map(timeLabel), [
+    "22:59 UTC-02:00–24:00 UTC-01:00",
+    "00:00–00:01",
+  ]);
+});
+test("events within either occurrence of a repeated hour show their offset once", () => {
+  for (const [offset, minute] of [
+    ["-04:00", 75],
+    ["-05:00", 135],
+  ] as const) {
+    const [item] = eventItems(
+      {
+        ...event,
+        start: `2026-11-01T01:15:00${offset}`,
+        end: `2026-11-01T01:45:00${offset}`,
+      },
+      civilDate("2026-11-01"),
+      { first: 0, end: 1 },
+      "America/New_York",
+    );
+    assert.equal(item.start, minute);
+    assert.equal(item.end, minute + 30);
+    assert.equal(timeLabel(item), `01:15–01:45 UTC${offset}`);
+    assert.equal(item.timeLabels?.start, "01:15");
+    assert.equal(item.timeLabels?.offset, offset);
+    assert.deepEqual(item.interval.timeLabels, item.timeLabels);
+  }
 });
 test("DST fall-back interval retains actual duration and offset-qualified display labels", () => {
   const source = {
@@ -89,9 +155,12 @@ test("DST fall-back interval retains actual duration and offset-qualified displa
   assert.equal(item.start, 90);
   assert.equal(item.end, 135);
   assert.deepEqual(item.timeLabels, {
-    start: "01:30 UTC-04:00",
-    end: "01:15 UTC-05:00",
+    start: "01:30",
+    end: "01:15",
+    offset: "-04:00",
+    endOffset: "-05:00",
   });
+  assert.equal(timeLabel(item), "01:30 UTC-04:00–01:15 UTC-05:00");
   assert.deepEqual(item.interval?.timeLabels, item.timeLabels);
 });
 test("spring-forward and 25-hour cross-day intervals preserve elapsed time without duplicated segments", () => {
@@ -121,6 +190,11 @@ test("spring-forward and 25-hour cross-day intervals preserve elapsed time witho
     items.map((i) => i.end! - i.start),
     [30, 1500, 30],
   );
+  assert.deepEqual(items.map(timeLabel), [
+    "23:30–24:00",
+    "00:00 UTC-04:00–24:00 UTC-05:00",
+    "00:00–00:30",
+  ]);
   assert.equal(
     items.reduce((n, i) => n + i.end! - i.start, 0),
     (Date.parse(source.end) - Date.parse(source.start)) / 60000,
@@ -133,6 +207,28 @@ test("spring-forward and 25-hour cross-day intervals preserve elapsed time witho
     "America/New_York",
   );
   assert.equal(clipped[0].end, 1500);
+  assert.equal(timeLabel(clipped[0]), "00:00 UTC-04:00–24:00 UTC-05:00");
+});
+
+test("timed events keep every segment when clocks roll back into the previous date", () => {
+  const zone = "America/St_Johns";
+  const segments = (start: string, end: string) =>
+    eventItems(
+      { ...event, start, end, timezone: zone },
+      civilDate("2010-11-06"),
+      { first: 0, end: 2 },
+      zone,
+    ).map((item) => [item.day, item.start, item.end]);
+
+  // At 00:01 on November 7 the clock returned to 23:01 on November 6.
+  const midnight = "2010-11-07T00:00:00-02:30";
+  const repeated = "2010-11-06T23:02:00-03:30";
+  assert.deepEqual(segments(midnight, repeated), [[1, 0, 2]]);
+  assert.deepEqual(segments(repeated, "2010-11-06T23:11:00-03:30"), [[1, 2, 11]]);
+  assert.deepEqual(segments("2010-11-06T23:59:00-02:30", repeated), [
+    [0, 1439, 1440],
+    [1, 0, 2],
+  ]);
 });
 
 const draft: CalendarItem = {
@@ -149,6 +245,42 @@ const draft: CalendarItem = {
   actions: ["edit", "accept", "dismiss"],
   origin: { sessionKey: "dashboard:test", identitySource: "test" },
 };
+
+test("historical offsets and UTC project to the same day and time", () => {
+  const local = {
+    ...draft,
+    id: "local",
+    status: "confirmed" as const,
+    start: "1900-01-15T14:00:00+08:27:52",
+    end: "1900-01-15T15:00:00+08:27:52",
+  };
+  const rows = calendarItems(
+    [
+      local,
+      {
+        ...local,
+        id: "utc",
+        start: "1900-01-15T05:32:08Z",
+        end: "1900-01-15T06:32:08Z",
+      },
+      { ...draft, start: local.start, end: null },
+      { ...draft, id: "invalid", start: "invalid", end: null },
+    ],
+    civilDate("1900-01-15"),
+    { first: 0, end: 1 },
+    local.timezone,
+    true,
+  );
+  assert.deepEqual(
+    rows.map((row) => row.itemId),
+    [local.id, "utc", draft.id],
+  );
+  for (const row of rows) {
+    assert.equal(row.start, 14 * 60);
+    assert.equal(row.end, 15 * 60);
+    assert.deepEqual(row.timeLabels, { start: "14:00", end: "15:00" });
+  }
+});
 
 test("local records overlap a 25-hour day using exclusive end times", () => {
   const rows = calendarItems(
