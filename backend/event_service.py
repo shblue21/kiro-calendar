@@ -34,7 +34,11 @@ def request_id(value):
         raise DraftError("저장 요청 식별자를 확인하세요.") from exc
 
 
-def _find_replay(items, receipt, draft_id, digest, origin):
+def _command_digest(command):
+    return hashlib.sha256(json.dumps(command, sort_keys=True).encode()).hexdigest()
+
+
+def _find_replay(items, receipt, draft_id, command, origin):
     """Creation and acceptance share request IDs. Only a unique match can replay."""
     previous = None
     missing_receipt_id = False
@@ -74,18 +78,27 @@ def _find_replay(items, receipt, draft_id, digest, origin):
         r"[0-9a-f]{64}", stored_digest
     ):
         raise StorageUnavailable("저장 요청 기록을 확인할 수 없습니다")
-    if (
-        accepted_draft_id != draft_id
-        or stored_digest != digest
-        or (
+
+    same_session = (
+        origin is None or previous["origin"]["sessionKey"] == origin["sessionKey"]
+    )
+    if accepted_draft_id == draft_id and same_session:
+        if stored_digest == _command_digest(command):
+            return previous
+        if (
             origin is not None
-            and previous["origin"]["sessionKey"] != origin["sessionKey"]
-        )
-    ):
-        raise CalendarError(
-            "request_conflict", "같은 저장 요청의 내용이나 대상이 변경되었습니다."
-        )
-    return previous
+            and draft_id is not None
+            and "notes" not in command["payload"]
+            and "digestVersion" not in previous["acceptance"]
+        ):
+            # Unversioned receipts treated omitted notes as an explicit clear.
+            payload = {**command["payload"], "notes": ""}
+            if stored_digest == _command_digest({**command, "payload": payload}):
+                return previous
+
+    raise CalendarError(
+        "request_conflict", "같은 저장 요청의 내용이나 대상이 변경되었습니다."
+    )
 
 
 class EventService:
@@ -106,6 +119,9 @@ class EventService:
         host turn. Its receipt lives on the affected item and survives edits.
         """
         value = event_payload(fields)
+        if origin is not None and draft_id is not None and "notes" not in fields:
+            # Keep omission distinct from clearing notes in both the receipt and the update.
+            value.pop("notes")
         # Conversation saves check the host timezone only after replay lookup.
         if origin is None:
             require_current_timezone(value["timezone"])
@@ -114,12 +130,9 @@ class EventService:
         command = {"payload": value, "destination": target}
         if draft_id is not None:
             command["revision"] = fields.get("revision")
-        digest = hashlib.sha256(
-            json.dumps(command, sort_keys=True).encode()
-        ).hexdigest()
         with self.repository.transaction():
             previous = _find_replay(
-                self.repository.items(strict=True), receipt, draft_id, digest, origin
+                self.repository.items(strict=True), receipt, draft_id, command, origin
             )
             if previous is not None:
                 return previous, True
@@ -127,6 +140,7 @@ class EventService:
             if origin is not None:
                 require_current_timezone(value["timezone"])
 
+            digest = _command_digest(command)
             if draft_id is not None:
                 item = self.repository.get_item(draft_id)
                 if (
@@ -143,7 +157,7 @@ class EventService:
                 item.update(
                     status="confirmed",
                     destination=target,
-                    acceptance={"id": receipt, "digest": digest},
+                    acceptance={"id": receipt, "digest": digest, "digestVersion": 2},
                     revision=item["revision"] + 1,
                     updatedAt=stamp(),
                 )

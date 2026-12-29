@@ -176,6 +176,135 @@ class ConversationScheduleTest(unittest.TestCase):
         with self.assertRaises(CalendarError):
             self.schedule.register({**FIELDS, "requestId": fields["requestId"]}, CALLER)
 
+    def draft_with_notes(self):
+        draft = self.services.drafts.create(FIELDS, CALLER)[0]
+        return self.items.edit(
+            draft["id"], {**FIELDS, "revision": draft["revision"], "notes": "Room 308"}
+        )
+
+    def test_accepting_draft_without_notes_preserves_edits_and_replays(self):
+        draft = self.draft_with_notes()
+        fields = self.fields(draftId=draft["id"], revision=draft["revision"])
+        saved = self.schedule.register(fields, CALLER)["item"]
+        self.assertEqual(saved["notes"], "Room 308")
+
+        with self.assertRaises(CalendarError) as conflict:
+            self.schedule.register({**fields, "notes": ""}, CALLER)
+        self.assertEqual(conflict.exception.code, "request_conflict")
+
+        latest = self.items.edit(
+            saved["id"], {**FIELDS, "revision": saved["revision"], "notes": "Room 402"}
+        )
+        replay = self.schedule.register(fields, CALLER)
+        self.assertTrue(replay["replayed"])
+        self.assertEqual(replay["item"], latest)
+
+    def test_accepting_draft_with_explicit_notes_replaces_or_clears_them(self):
+        for notes in ("Room 402", ""):
+            with self.subTest(notes=notes):
+                draft = self.draft_with_notes()
+                fields = self.fields(
+                    draftId=draft["id"], revision=draft["revision"], notes=notes
+                )
+                saved = self.schedule.register(fields, CALLER)["item"]
+                self.assertEqual(saved["notes"], notes)
+
+    def legacy_acceptance(self):
+        # Keep the v0.1.5 request and its receipt fixed independently of FIELDS.
+        payload = {
+            "title": "지원서 초안",
+            "start": "2030-01-02T19:00:00+09:00",
+            "end": "2030-01-02T19:30:00+09:00",
+            "timezone": "Asia/Seoul",
+        }
+        fields = {
+            **payload,
+            "requestId": "12345678123446789abc123456789abc",
+            "draftId": "430c20f685ab37dd",
+            "revision": 2,
+        }
+        saved = {
+            **payload,
+            "schemaVersion": 1,
+            "id": fields["draftId"],
+            "revision": 3,
+            "status": "confirmed",
+            "source": "manual",
+            "origin": CALLER,
+            "destination": {"connectionId": "crew", "calendarId": "default"},
+            "reason": "",
+            "notes": "",
+            "createdAt": "2026-12-29T09:53:11+00:00",
+            "updatedAt": "2026-12-29T09:53:11+00:00",
+            "acceptance": {
+                "id": fields["requestId"],
+                "digest": "86c6e7ea53c5687e77acd350676d31be6f6ff3290b17ac961ed986d06bbe32cd",
+            },
+        }
+        self.services.repository.save_item(saved)
+        return fields, saved
+
+    def test_legacy_acceptance_replays_omitted_notes_without_rewriting_the_item(self):
+        fields, saved = self.legacy_acceptance()
+
+        def assert_replay(expected):
+            with patch.object(self.services.repository, "save_item") as save:
+                replay = self.schedule.register(fields, CALLER)
+                save.assert_not_called()
+            self.assertTrue(replay["replayed"])
+            self.assertEqual(replay["item"], expected)
+            self.assertEqual(self.services.repository.items(), [expected])
+
+        assert_replay(saved)
+        edited = self.items.edit(
+            saved["id"], {**fields, "revision": saved["revision"], "notes": "Room 402"}
+        )
+        deleted = self.items.set_deleted(
+            edited["id"], {"revision": edited["revision"]}, True
+        )
+
+        assert_replay(deleted)
+
+    def test_omitted_notes_cannot_replay_a_versioned_clear(self):
+        draft = self.draft_with_notes()
+        fields = self.fields(draftId=draft["id"], revision=draft["revision"])
+        saved = self.schedule.register({**fields, "notes": ""}, CALLER)["item"]
+        self.assertEqual(saved["acceptance"]["digestVersion"], 2)
+        for version in (2, 3, None, "2"):
+            with self.subTest(version=version):
+                saved["acceptance"]["digestVersion"] = version
+                self.services.repository.save_item(saved)
+                with self.assertRaises(CalendarError) as conflict:
+                    self.schedule.register(fields, CALLER)
+                self.assertEqual(conflict.exception.code, "request_conflict")
+
+    def test_legacy_acceptance_still_checks_command_and_caller(self):
+        fields, saved = self.legacy_acceptance()
+        for change, caller in [
+            ({"title": "Changed"}, CALLER),
+            ({"end": local_time("2030-01-02T20:00:00")}, CALLER),
+            ({"revision": fields["revision"] + 1}, CALLER),
+            ({"draftId": "other"}, CALLER),
+            ({"notes": "Changed"}, CALLER),
+            ({}, OTHER),
+        ]:
+            with self.subTest(change=change, caller=caller):
+                with self.assertRaises(CalendarError) as conflict:
+                    self.schedule.register({**fields, **change}, caller)
+                self.assertEqual(conflict.exception.code, "request_conflict")
+        self.assertEqual(self.services.repository.items(), [saved])
+
+    def test_invalid_notes_cannot_clear_a_draft_on_acceptance(self):
+        for notes in (None, False):
+            with self.subTest(notes=notes):
+                draft = self.draft_with_notes()
+                fields = self.fields(
+                    draftId=draft["id"], revision=draft["revision"], notes=notes
+                )
+                with self.assertRaises(DraftError):
+                    self.schedule.register(fields, CALLER)
+                self.assertEqual(self.services.repository.get_item(draft["id"]), draft)
+
     def test_request_conflict_and_stale_draft_never_write_a_second_event(self):
         fields = self.fields()
         self.schedule.register(fields, CALLER)

@@ -103,7 +103,7 @@ def event_payload(fields: dict) -> dict:
         raise DraftError("저장할 일정의 시간대를 선택하세요.")
     if fields.get("allDay") or fields.get("recurrence") or fields.get("attendees"):
         raise DraftError("종일·반복·참석자 초대는 아직 지원하지 않습니다.")
-    notes = fields.get("notes") or ""
+    notes = fields.get("notes", "")
     if not isinstance(notes, str) or len(notes) > NOTES_LIMIT:
         raise DraftError("설명은 2,000자 이내로 입력하세요.")
     notes = notes.replace("\r\n", "\n").strip()

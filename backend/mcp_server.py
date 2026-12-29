@@ -138,7 +138,11 @@ REGISTER_TOOL = {
             },
             "notes": {
                 "type": "string",
-                "description": "Only notes the user agreed to include; no transcript dump",
+                "description": (
+                    "When registering a draft, omit notes to keep its description. "
+                    "Send an empty string only if the user asks to clear it. "
+                    "Include only agreed notes, never a transcript."
+                ),
             },
         },
         "required": ["requestId", "title", "start", "end", "timezone"],
